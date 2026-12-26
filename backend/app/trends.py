@@ -42,11 +42,13 @@ def weekly_volume(db: DbSession, today: date, past_weeks: int = 12, future_weeks
         if dur_s:
             actual_min[wk] += dur_s / 60.0
 
+    # From `start`, not from today: planned used to be summed from today forward, so a
+    # finished week lost its plan and "actual vs plan" had nothing to compare against.
     planned_km: dict[date, float] = defaultdict(float)
     planned_min: dict[date, float] = defaultdict(float)
     for d, dist, dur, stype, title in db.execute(
         select(Session.date, Session.distance_km, Session.duration_min, Session.type, Session.title).where(
-            Session.status == "planned", Session.date >= today, Session.type.in_(_RUN_SESSION_TYPES)
+            Session.status == "planned", Session.date >= start, Session.type.in_(_RUN_SESSION_TYPES)
         )
     ).all():
         if "[optional]" in (title or "").lower():
@@ -143,9 +145,10 @@ def blood_history(db: DbSession) -> dict[str, list[dict]]:
 
 
 def build(db: DbSession, today: date | None = None) -> dict:
+    from .coach.schedule import local_today
     from .plan.summary import heat_acclimation, training_load_balance
 
-    today = today or date.today()
+    today = today or local_today(db)  # the athlete's local day, not the server's
     return {
         "weekly_volume": weekly_volume(db, today),
         "acwr": acwr_proxy(db, today),

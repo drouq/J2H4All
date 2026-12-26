@@ -162,7 +162,7 @@ export default function SetupPanel() {
   const onImport = () =>
     run(async () => {
       await startSync("full");
-      return "Import started. It pulls about two years and takes a while — the Garmin sync card above shows progress.";
+      return "Import started. It pulls about two years and takes a while — Garmin sync in Settings shows progress.";
     });
 
   const onPair = () => run(async () => { setPairCode(await pairTelegram()); });
@@ -176,13 +176,12 @@ export default function SetupPanel() {
 
   if (error && !status) {
     return (
-      <div className="card">
-        <h2>Setup</h2>
+      <div className="panel">
         <p className="err">Couldn't load setup status: {error}</p>
       </div>
     );
   }
-  if (!status) return <div className="card"><h2>Setup</h2><p className="muted">Loading…</p></div>;
+  if (!status) return <div className="panel"><p className="muted">Loading…</p></div>;
 
   const shown = FIELDS[form.format] ?? [];
   const placeholder = goal?.goal?.floor_note?.startsWith("PLACEHOLDER");
@@ -256,7 +255,7 @@ export default function SetupPanel() {
           <code>python -m app.garmin.login</code> on your own machine at home, then paste the
           GARTH_TOKEN value here — you don't need to touch any environment variables.
         </p>
-        <textarea rows={3} placeholder="Paste the GARTH_TOKEN blob…"
+        <textarea rows={3} aria-label="GARTH_TOKEN value" placeholder="Paste the GARTH_TOKEN blob…"
                   value={token} onChange={(e) => setToken(e.target.value)} />
         <button onClick={onSaveToken} disabled={busy || !token.trim()}>
           {busy ? "Saving…" : "Save Garmin token"}
@@ -291,7 +290,7 @@ export default function SetupPanel() {
         )}
         {tg?.bot_configured && !tg.from_env && tg.bound && (
           <>
-            <p className="ok">✓ Linked to one chat. Every other sender is ignored.</p>
+            <p className="ok">Linked to one chat. Every other sender is ignored.</p>
             <button onClick={onUnpair} disabled={busy}>Unlink this chat</button>
           </>
         )}
@@ -315,14 +314,13 @@ export default function SetupPanel() {
         )}
       </>
     ),
-    calendar: <p className="muted small">Use <a href="#calendar">Connect Google Calendar</a> in the Calendar panel.</p>,
-    profile: <p className="muted small">Tell the coach who you are in <a href="#context">the Context panel</a>, or just message your bot.</p>,
-    plan: <p className="muted small">Draft one from <a href="#plan">the Plan panel</a> — you review and approve before anything is written.</p>,
+    calendar: <p className="muted small">Use <a href="#settings">Connect Google Calendar</a> in Settings.</p>,
+    profile: <p className="muted small">Tell the coach who you are on <a href="#notes">the Notes page</a>, or just message your bot.</p>,
+    plan: <p className="muted small">Draft one from <a href="#plan">the Plan page</a> — you review and approve before anything is written.</p>,
   };
 
   return (
-    <div className="card">
-      <h2>Setup</h2>
+    <div className="panel">
       {error && <p className="err">{error}</p>}
       {saved && <p className="ok">{saved}</p>}
 

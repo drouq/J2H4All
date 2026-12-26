@@ -64,7 +64,7 @@ The software comes with no warranty of any kind — see [LICENSE](LICENSE).
 | **Calendar + watch** | A dedicated Google Calendar, one event per session, with ✅ / ⚠️ / ❌ completion marking. Approved runs also become scheduled Garmin structured workouts. |
 | **Adaptation loop** | Morning brief (recovery read incl. per-night bed→wake sleep windows, so one short night is seen, not averaged away; a session you already did is acknowledged, not announced), evening debrief (feel + life factors, one tap each) opening with the session you actually did and the coach's read of it, Sunday weekly review that re-plans the next 30 days, and red-flag pings on illness/fatigue signals. Approval cards keep their text when you answer them — the buttons go, the outcome arrives as a reply. |
 | **Setup** | A first-run panel: what's configured, what's missing, what to do about it. Sets your race, and takes a pasted Garmin token so you never edit a host environment variable. Refuses to draft a plan against a race you haven't set. |
-| **Web app** | Plan, Trends (load balance, volume vs plan, heat acclimation, bloods), Calendar, Context, Backup. Monthly JSON export to your own Google Drive. |
+| **Web app** | A home dashboard built around your race: countdown and phase, today's session, this week, long runs against race distance, weekly volume to race week, and the readings that could hold you back. Then Plan, Trends (load balance, volume vs plan, recovery, bloods), Notes for the coach, and Settings (Garmin, calendar, backup). Monthly JSON export to your own Google Drive. |
 
 ## Architecture in one line
 

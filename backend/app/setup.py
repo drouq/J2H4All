@@ -68,7 +68,7 @@ def steps(db) -> list[Step]:
         "profile", "About you", bool(profile.get("configured")),
         (f"Coaching {profile.get('name') or 'you'} ({profile.get('pronouns')})."
          if profile.get("configured") else "The coach doesn't know who you are yet."),
-        "Tell it in chat or the Context panel: your name, pronouns, age, and anything "
+        "Tell it in chat or on the Notes page: your name, pronouns, age, and anything "
         "that makes your data read wrong (restless legs, night shifts, medication).",
     ))
 
@@ -117,7 +117,7 @@ def steps(db) -> list[Step]:
     out.append(Step(
         "calendar", "Google Calendar", bool(connected),
         "Connected." if connected else "Not connected - sessions won't reach your calendar.",
-        "Use Connect Google Calendar in the Calendar panel.",
+        "Use Connect Google Calendar in Settings.",
     ))
     # Bound may come from the env var OR from pairing, so ask the resolver rather
     # than the setting - reading only the env would report a paired bot as missing.
@@ -143,7 +143,7 @@ def steps(db) -> list[Step]:
     out.append(Step(
         "plan", "Training plan", bool(has_plan),
         "Active plan." if has_plan else "No plan yet.",
-        "Draft one from the Plan panel once the steps above are done - you review and "
+        "Draft one from the Plan page once the steps above are done - you review and "
         "approve before anything is written.",
     ))
     return out

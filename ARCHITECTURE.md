@@ -99,9 +99,15 @@ reasoning that keeps the model tier in `config.py`. An unknown format resolves t
 
 ### Frontend (`frontend/src/`)
 
-`App.tsx` with a sticky section nav and an error boundary; panels `Plan`, `Trends`,
-`Calendar`, `Context`, `Backup`; `api.ts` for typed fetch. Charts are hand-rolled inline
-SVG — no chart library. `tsconfig` targets ES2020, so no `Array.at()`.
+`App.tsx` holds the `#hash` views and an error boundary per view: `Home`, `Plan`, `Trends`,
+`Context` (the Notes page), `Settings` (Garmin sync, `Calendar`, `Backup`) and `Setup`, which
+keeps a tab until every step is done; `api.ts` for typed fetch. Charts are hand-rolled inline
+SVG (`BarChart.tsx`, `Trends.tsx`) — no chart library.
+
+`Home` reads one rollup, `GET /api/dashboard` (`app/dashboard.py`), built only from the
+active goal and plan, so it fits any format. The placeholder goal counts as no race. Its
+warning readings stay separate rather than being combined into a readiness score, and heat
+acclimation carries no verdict because the goal doesn't record the race's climate. `tsconfig` targets ES2020, so no `Array.at()`.
 
 ### Model tiering
 

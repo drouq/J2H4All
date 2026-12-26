@@ -28,7 +28,7 @@ export default function BackupPanel() {
   };
 
   return (
-    <div className="card">
+    <div className="panel">
       <h2>Data &amp; backup</h2>
       <p className="muted small">
         A full JSON snapshot of your J2H4All state — plans, markers, decisions, chat — exported to a

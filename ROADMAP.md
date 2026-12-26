@@ -24,7 +24,7 @@ guessing. `dietary_profile.diet` no longer defaults to one athlete's diet.
 
 Writable from chat too: the context extractor has a `profile` item kind, so "call me Sam,
 they/them, and my sleep score is always awful because of restless legs" lands in the right
-fields via the usual extract → confirm → write loop. The web Context panel shows who the
+fields via the usual extract → confirm → write loop. The web Notes page shows who the
 coach thinks it's coaching, so wrong pronouns are visible at a glance rather than
 discovered in a morning brief.
 

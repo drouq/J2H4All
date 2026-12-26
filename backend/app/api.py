@@ -238,6 +238,13 @@ def trends(user: str = Depends(current_user), db: Session = Depends(get_db)):
     return trends_mod.build(db)
 
 
+@router.get("/dashboard")
+def dashboard(user: str = Depends(current_user), db: Session = Depends(get_db)):
+    """The home screen: today, the build to the A-race, and what could hold it back."""
+    from . import dashboard as dashboard_mod
+    return dashboard_mod.build(db)
+
+
 # ---------------------------------------------------------------- Drive backup (Phase 6)
 
 @router.get("/backup/status")

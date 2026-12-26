@@ -257,6 +257,91 @@ export async function reviseProposal(id: number, instruction: string): Promise<P
   return jsonOrThrow(res, "revise");
 }
 
+// --- Dashboard (the home screen) ---
+
+export type DashSession = {
+  id: number;
+  date: string;
+  type: string;
+  title: string;
+  duration_min: number | null;
+  distance_km: number | null;
+  target_zone: string | null;
+  target_pace: string | null;
+  purpose: string;
+  fueling_note: string | null;
+  optional: boolean;
+  status: SessionStatus;
+  deviation: string | null;
+  deviation_reason: string | null;
+  actual_km: number | null;
+  actual_min: number | null;
+};
+
+export type DashWeek = {
+  week: string;
+  phase: number | null;
+  is_current: boolean;
+  is_race_week: boolean;
+  actual_km: number | null;
+  to_come_km: number | null;
+  planned_km: number | null;
+  estimated: boolean; // some sessions had a duration only: km come from recent pace
+  range_km: [number, number] | null; // not drafted yet: the phase's weekly range
+};
+
+export type Signal = {
+  key: "durability" | "easy_load" | "heat" | "hrv" | "resting_hr" | "sleep";
+  value: number;
+  previous?: number | null;
+  target?: number;
+  target_min?: number | null;
+  target_max?: number | null;
+  direction?: "under" | "in_range" | "over" | null;
+  distance_km?: number;
+  state: "ok" | "watch" | null;
+  as_of: string | null;
+};
+
+export type Dashboard = {
+  today: string;
+  race: {
+    name: string;
+    date: string;
+    days_to_race: number;
+    date_window_start: string | null;
+    distance_km: number | null;
+    elevation_gain_m: number | null;
+    target_time: string | null;
+    aim: string | null;
+  };
+  secondary_races: { name: string; date: string; distance_km: number | null; days_to_race: number }[];
+  phases: Phase[];
+  phase_now: number | null;
+  today_sessions: DashSession[];
+  next_session: DashSession | null;
+  week_days: { date: string; sessions: DashSession[]; run_km: number }[];
+  weeks: DashWeek[];
+  long_runs: (DashSession & { planned_km: number; estimated: boolean; second_day: boolean })[];
+  signals: Signal[];
+  last_run: {
+    date: string;
+    name: string | null;
+    distance_km: number;
+    duration_min: number;
+    avg_hr: number | null;
+    feels_c: number | null;
+    decoupling_pct: number | null;
+    planned_title: string | null;
+    read: string | null;
+  } | null;
+  constraints: { kind: string; since: string | null; until: string | null; note: string | null }[];
+};
+
+export async function fetchDashboard(): Promise<Dashboard | { today: string; race: null }> {
+  return jsonOrThrow(await fetch("/api/dashboard"), "GET /api/dashboard");
+}
+
 // --- Google Calendar (Phase 4) ---
 
 export type CalendarStatus = {

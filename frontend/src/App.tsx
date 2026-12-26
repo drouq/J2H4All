@@ -1,28 +1,21 @@
-import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import BackupPanel from "./Backup";
-import CalendarPanel from "./Calendar";
+import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import ContextPanel from "./Context";
+import Home from "./Home";
 import PlanPanel from "./Plan";
+import Settings from "./Settings";
 import SetupPanel from "./Setup";
 import TrendsPanel from "./Trends";
-import {
-  fetchMe,
-  fetchSyncStatus,
-  pingHeartbeat,
-  startSync,
-  type HeartbeatResult,
-  type Me,
-  type SyncStatus,
-} from "./api";
+import { fetchMe, fetchSetup, type Me } from "./api";
 
 type State =
   | { phase: "loading" }
   | { phase: "anonymous" }
-  | { phase: "authed"; me: Me; heartbeat: HeartbeatResult | null; error: string | null };
+  | { phase: "unreachable" }
+  | { phase: "authed"; me: Me };
 
 // One crashing panel must not blank the whole app (a malformed proposal payload
-// did exactly that on 2026-07-12): catch render errors per panel and show an
-// inline error card instead.
+// did exactly that in the reference deployment): catch render errors per view and show an
+// inline error instead.
 class PanelBoundary extends Component<{ name: string; children: ReactNode }, { error: string | null }> {
   state: { error: string | null } = { error: null };
   static getDerivedStateFromError(e: unknown) {
@@ -31,9 +24,9 @@ class PanelBoundary extends Component<{ name: string; children: ReactNode }, { e
   render() {
     if (this.state.error) {
       return (
-        <div className="card">
+        <div className="panel">
           <h2>{this.props.name}</h2>
-          <p className="err">This panel hit a rendering error: {this.state.error}</p>
+          <p className="err">This page hit an error: {this.state.error}</p>
         </div>
       );
     }
@@ -41,156 +34,106 @@ class PanelBoundary extends Component<{ name: string; children: ReactNode }, { e
   }
 }
 
-function SyncCard() {
-  const [status, setStatus] = useState<SyncStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const pollTimer = useRef<number | null>(null);
+const VIEWS = [
+  { id: "home", name: "Home" },
+  { id: "plan", name: "Plan" },
+  { id: "trends", name: "Trends" },
+  { id: "notes", name: "Notes" },
+  { id: "settings", name: "Settings" },
+  { id: "setup", name: "Setup" },
+] as const;
+type View = (typeof VIEWS)[number]["id"];
 
-  const refresh = useCallback(async () => {
-    try {
-      const s = await fetchSyncStatus();
-      setStatus(s);
-      setError(null);
-      if (s.running && pollTimer.current === null) {
-        pollTimer.current = window.setInterval(async () => {
-          const next = await fetchSyncStatus().catch(() => null);
-          if (next) setStatus(next);
-          if (next && !next.running && pollTimer.current !== null) {
-            window.clearInterval(pollTimer.current);
-            pollTimer.current = null;
-          }
-        }, 4000);
-      }
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
+function currentView(): View {
+  // Google's calendar consent comes back to "/?calendar=connected".
+  if (!window.location.hash && new URLSearchParams(window.location.search).has("calendar")) return "settings";
+  const id = window.location.hash.slice(1);
+  return VIEWS.find((v) => v.id === id)?.id ?? "home";
+}
+
+function Views({ me }: { me: Me }) {
+  const [view, setView] = useState<View>(currentView);
+  // Visited views stay mounted, so a half-written note or an open review survives a switch.
+  const [visited, setVisited] = useState<View[]>([view]);
+  const main = useRef<HTMLElement>(null);
+  // Setup has a tab until every step is done; after that it is reached from Settings.
+  const [unfinished, setUnfinished] = useState(false);
 
   useEffect(() => {
-    refresh();
-    return () => {
-      if (pollTimer.current !== null) window.clearInterval(pollTimer.current);
+    fetchSetup().then((s) => {
+      setUnfinished(!s.complete);
+      // A new install opens where the work is, unless a page was asked for.
+      if (s.blockers.length > 0 && !window.location.hash && currentView() === "home") window.location.hash = "setup";
+    }).catch(() => {});
+  }, [view]);
+
+  useEffect(() => {
+    const onHash = () => {
+      const next = currentView();
+      setView(next);
+      setVisited((v) => (v.includes(next) ? v : [...v, next]));
+      window.scrollTo(0, 0);
+      main.current?.focus({ preventScroll: true });
     };
-  }, [refresh]);
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
-  const onSyncNow = async () => {
-    try {
-      await startSync("incremental");
-      await refresh();
-    } catch (e) {
-      setError(String(e));
-    }
+  const content: Record<View, ReactNode> = {
+    home: <Home />,
+    plan: <PlanPanel />,
+    trends: <TrendsPanel />,
+    notes: <ContextPanel />,
+    settings: <Settings me={me} />,
+    setup: <SetupPanel />,
   };
-
-  const last = status?.last_run;
-  const homeOnly = status?.garmin_sync_enabled === false;
   return (
-    <div className="card">
-      <h2>Garmin sync</h2>
-      {error && <p className="err">{error}</p>}
-      {status && (
-        <p className="muted">
-          {status.running
-            ? "Sync running…"
-            : last
-              ? `Last: ${last.kind} — ${last.status}${
-                  status.staleness_hours !== null ? ` · ${status.staleness_hours}h since last success` : ""
-                }`
-              : "No syncs yet."}
-        </p>
-      )}
-      {/* GARMIN_SYNC_ENABLED=false. The old copy here said syncing "runs from the
-          home PC twice daily", which was true only of a superseded deploy shape and
-          would send a new self-hoster looking for a schedule that doesn't exist.
-          Only the one-time login bootstrap needs a home network — see SETUP.md §4. */}
-      {homeOnly && (
-        <p className="muted">
-          Garmin sync is turned off (GARMIN_SYNC_ENABLED=false), so no data is being
-          pulled. Set it to true once you've bootstrapped your Garmin token.
-        </p>
-      )}
-      {last?.status === "failure" && last.detail && (
-        <p className="err">{last.detail.split("\n")[0]}</p>
-      )}
-      <button onClick={onSyncNow} disabled={homeOnly || (status?.running ?? false)}>
-        {homeOnly ? "Sync disabled" : "Sync now"}
-      </button>
-    </div>
+    <>
+      <nav className="nav" aria-label="Main">
+        {VIEWS.filter((v) => v.id !== "setup" || unfinished || view === "setup").map((v) => (
+          <a key={v.id} href={`#${v.id}`} aria-current={v.id === view ? "page" : undefined}>{v.name}</a>
+        ))}
+      </nav>
+      <main ref={main} tabIndex={-1}>
+        {VIEWS.filter((v) => visited.includes(v.id)).map((v) => (
+          <div key={v.id} hidden={v.id !== view}>
+            {v.id !== "home" && <h1 className="view-title">{v.name}</h1>}
+            <PanelBoundary name={v.name}>{content[v.id]}</PanelBoundary>
+          </div>
+        ))}
+      </main>
+    </>
   );
 }
 
 export default function App() {
   const [state, setState] = useState<State>({ phase: "loading" });
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const me = await fetchMe();
-        if (!me) {
-          setState({ phase: "anonymous" });
-          return;
-        }
-        try {
-          const heartbeat = await pingHeartbeat();
-          setState({ phase: "authed", me, heartbeat, error: null });
-        } catch (e) {
-          setState({ phase: "authed", me, heartbeat: null, error: String(e) });
-        }
-      } catch (e) {
-        setState({ phase: "anonymous" });
-      }
-    })();
-  }, []);
+  const load = () => {
+    setState({ phase: "loading" });
+    fetchMe()
+      .then((me) => setState(me ? { phase: "authed", me } : { phase: "anonymous" }))
+      // Unreachable isn't signed out: offering sign-in there leads to a dead page.
+      .catch(() => setState({ phase: "unreachable" }));
+  };
+  useEffect(load, []);
 
+  if (state.phase === "authed") return <Views me={state.me} />;
   return (
-    <main>
-      <h1>J2H4All</h1>
-      {/* Deliberately says nothing about a specific race. This header renders on
-          every panel, including before any goal has loaded — the live goal (laps,
-          date, countdown) belongs in the Plan panel, which reads it from the store. */}
-      <p className="muted">Your own endurance coach</p>
-
-      {state.phase === "loading" && <div className="card">Loading…</div>}
-
+    <main className="gate">
+      {state.phase === "loading" && <p className="quiet">Loading…</p>}
       {state.phase === "anonymous" && (
-        <div className="card">
-          <p>Sign in to continue. One athlete only.</p>
-          <a className="button" href="/auth/login">
-            Sign in with Google
-          </a>
-        </div>
-      )}
-
-      {state.phase === "authed" && (
         <>
-          <div className="card">
-            <p>
-              Signed in as <strong>{state.me.email}</strong>
-            </p>
-            {state.heartbeat ? (
-              <p className="ok">✓ API + database connected</p>
-            ) : (
-              <p className="err">DB heartbeat failed: {state.error}</p>
-            )}
-            <a className="muted" href="/auth/logout">
-              Sign out
-            </a>
-          </div>
-          <SyncCard />
-          <nav className="tabs">
-            <a href="#setup">Setup</a>
-            <a href="#plan">Plan</a>
-            <a href="#trends">Trends</a>
-            <a href="#calendar">Calendar</a>
-            <a href="#context">Context</a>
-            <a href="#backup">Backup</a>
-          </nav>
-          <section id="setup"><PanelBoundary name="Setup"><SetupPanel /></PanelBoundary></section>
-          <section id="plan"><PanelBoundary name="The plan"><PlanPanel /></PanelBoundary></section>
-          <section id="trends"><PanelBoundary name="Trends"><TrendsPanel /></PanelBoundary></section>
-          <section id="calendar"><PanelBoundary name="Calendar"><CalendarPanel /></PanelBoundary></section>
-          <section id="context"><PanelBoundary name="Context"><ContextPanel /></PanelBoundary></section>
-          <section id="backup"><PanelBoundary name="Backup"><BackupPanel /></PanelBoundary></section>
+          <h1>J2H4All</h1>
+          <p>Your own endurance coach. Sign in to see today's session and the build to your race.</p>
+          <a className="button" href="/auth/login">Sign in with Google</a>
+        </>
+      )}
+      {state.phase === "unreachable" && (
+        <>
+          <h1>Can't reach the server</h1>
+          <p>Check your connection, then try again.</p>
+          <button onClick={load}>Try again</button>
         </>
       )}
     </main>

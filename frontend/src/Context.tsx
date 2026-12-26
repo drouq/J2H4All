@@ -7,6 +7,7 @@ import {
   type ContextItem,
   type ContextSnapshot,
 } from "./api";
+import { shortDate } from "./dates";
 
 export default function ContextPanel() {
   const [snap, setSnap] = useState<ContextSnapshot | null>(null);
@@ -57,21 +58,22 @@ export default function ContextPanel() {
   };
 
   return (
-    <div className="card">
+    <div className="panel">
       <h2>Tell the coach</h2>
       <p className="muted">
         Bloods, treadmill trips, niggles, where you are this week — say it in plain words; the coach
         files it after you confirm.
       </p>
       <textarea
-        rows={2}
+        rows={3}
+        aria-label="What the coach should know"
         value={text}
         placeholder="e.g. Ferritin came back at 28 last week; I'm in Tokyo on the treadmill until Friday"
         onChange={(e) => setText(e.target.value)}
       />
       <div className="row">
         <button disabled={busy || !text.trim()} onClick={() => run(() => extractContext(text))}>
-          {busy ? "…" : "Capture"}
+          {busy ? "Reading…" : "Read my note"}
         </button>
         <button className="secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
           Upload blood PDF
@@ -97,9 +99,9 @@ export default function ContextPanel() {
           {pending.map((it, i) => (
             <div className="chip" key={i}>
               <span>
-                <strong>{it.kind}</strong> — {it.summary}
+                <strong>{it.kind}</strong>: {it.summary}
               </span>
-              <button className="x" onClick={() => drop(i)} title="Drop">
+              <button className="x" onClick={() => drop(i)} aria-label={`Leave out: ${it.summary}`}>
                 ✕
               </button>
             </div>
@@ -120,12 +122,10 @@ export default function ContextPanel() {
   );
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 function Snapshot({ snap }: { snap: ContextSnapshot }) {
   const bloodDates = snap.blood_markers.map((m) => m.measured_on).sort();
   const latestBlood = bloodDates[bloodDates.length - 1];
-  const bloodLabel = latestBlood ? `${MONTHS[Number(latestBlood.split("-")[1]) - 1]} ${latestBlood.split("-")[0]}` : "";
+  const bloodLabel = latestBlood ? `${shortDate(latestBlood)} ${latestBlood.slice(0, 4)}` : "";
   return (
     <div className="snapshot">
       <h3>What the coach knows</h3>
@@ -190,7 +190,7 @@ function Snapshot({ snap }: { snap: ContextSnapshot }) {
               const flags = Object.entries(l.flags);
               return (
                 <div key={l.date} className="muted small">
-                  <strong>{l.date.slice(5)}</strong> {l.summary || "—"}
+                  <strong>{shortDate(l.date)}</strong> {l.summary || "Nothing logged"}
                   {flags.length > 0 && (
                     <span> · {flags.map(([k, v]) => `${k}: ${v}`).join(" · ")}</span>
                   )}
@@ -204,7 +204,7 @@ function Snapshot({ snap }: { snap: ContextSnapshot }) {
         <p>
           <span className="label">Windows</span>{" "}
           {snap.availability_windows
-            .map((w) => `${w.type} ${w.start_date}→${w.end_date ?? "open"}`)
+            .map((w) => `${w.type} from ${shortDate(w.start_date)}${w.end_date ? ` to ${shortDate(w.end_date)}` : ", no end date"}`)
             .join(" · ")}
         </p>
       )}
@@ -215,10 +215,20 @@ function Snapshot({ snap }: { snap: ContextSnapshot }) {
         </p>
       )}
       {snap.preferences.length > 0 && (
-        <p>
-          <span className="label">Prefs</span>{" "}
-          {snap.preferences.map((p) => `${p.key}: ${p.value}`).join(" · ")}
-        </p>
+        <details className="bloods">
+          <summary>
+            <span className="label">Preferences</span>{" "}
+            <span className="muted small">{snap.preferences.length} agreed with the coach</span>
+          </summary>
+          <dl className="prefs">
+            {snap.preferences.map((p) => (
+              <div key={p.key}>
+                <dt>{p.key.replace(/_/g, " ")}</dt>
+                <dd>{p.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
       )}
     </div>
   );

@@ -59,7 +59,7 @@ export default function CalendarPanel() {
   };
 
   return (
-    <div className="card">
+    <div className="panel">
       <h2>Google Calendar &amp; Garmin</h2>
 
       {failed && (
@@ -83,11 +83,11 @@ export default function CalendarPanel() {
 
       {status?.connected && (
         <>
-          <p className="ok">✓ Connected — writing to the J2H4All Training calendar.</p>
+          <p className="ok">Connected. Writing to the J2H4All Training calendar.</p>
           <p className="muted small">
-            Last calendar push: {status.last_calendar_push ?? "never"}
+            Last calendar push: {status.last_calendar_push ? new Date(status.last_calendar_push).toLocaleString() : "never"}
             <br />
-            Last watch push: {status.last_garmin_push ?? "never"}
+            Last watch push: {status.last_garmin_push ? new Date(status.last_garmin_push).toLocaleString() : "never"}
           </p>
           {status.has_unsynced_sessions && (
             <p className="muted small">You have sessions not yet on the calendar.</p>

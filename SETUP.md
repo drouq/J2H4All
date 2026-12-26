@@ -185,7 +185,7 @@ enough if you follow the polling rule in §2.
    cd backend && python -m app.jobs full_import
    ```
    This pulls roughly two years of Garmin data and takes a while.
-4. **Tell the coach who you are.** In Telegram or the web Context panel, say your name,
+4. **Tell the coach who you are.** In Telegram or on the web Notes page, say your name,
    your pronouns, your age, and — most valuable — anything that makes your *data* read
    wrong rather than your training: restless legs wrecking your sleep score while recovery
    is fine, night shifts, medication that caps your heart rate.
