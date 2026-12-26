@@ -109,6 +109,14 @@ active goal and plan, so it fits any format. The placeholder goal counts as no r
 warning readings stay separate rather than being combined into a readiness score, and heat
 acclimation carries no verdict because the goal doesn't record the race's climate. `tsconfig` targets ES2020, so no `Array.at()`.
 
+The layout is phone-first: below 40rem the tabs move to a bottom bar of one-colour icons,
+Home's week becomes a seven-day strip (tap a day for its sessions), and every view must fit a
+320px screen at double text size. Two rules keep it that way. Grid and flex children that
+hold long unbreakable text need `min-width: 0` (in the reference deployment the race
+header's `nowrap` phase labels pushed Home 285px past a phone's edge). And big numbers get
+`overflow-wrap: normal`, so they break at the space before their unit, never inside the
+digits. Colour roles are in the comment at the top of `index.css`.
+
 It installs as a phone app (PWA). `frontend/public/` holds the manifest, the icons (drawn by
 `frontend/scripts/make_icons.py` from the dark theme's colours) and `sw.js`. Pages and `/api`
 reads go network-first, with the last good copy kept for offline. `/auth/*` is never cached,

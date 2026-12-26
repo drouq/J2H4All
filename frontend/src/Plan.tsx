@@ -346,7 +346,7 @@ function SessionList({ sessions, today }: { sessions: SessionRow[]; today?: stri
         <div className="week" key={g.week}>
           <h3>Week of {shortDate(g.week)}</h3>
           {g.items.map((s, i) => (
-            <details key={i} className={`session${s.type === "rest" ? " rest" : ""}${s.date === today ? " is-today" : ""}`}>
+            <details key={i} className={`session t-${s.type}${s.type === "rest" ? " rest" : ""}${s.date === today ? " is-today" : ""}`}>
               <summary>
                 <span className="sdate">{s.date === today ? "Today" : dayDate(s.date)}</span>
                 <span className="stitle">{s.title}</span>

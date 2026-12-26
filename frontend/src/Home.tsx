@@ -98,9 +98,9 @@ function RaceHeader({ d, onSynced, stale }: { d: Dashboard; onSynced: () => void
   return (
     <header className="race-head">
       <div className="race-top">
-        <div>
+        <div className="race-id">
           <h1>{r.name}</h1>
-          <p className="quiet">
+          <p className="race-meta">
             {[r.distance_km && `${r.distance_km} km`, r.elevation_gain_m && `${r.elevation_gain_m} m of climbing`, when,
               r.target_time && `target ${r.target_time}`].filter(Boolean).join(" · ")}
           </p>
@@ -122,29 +122,36 @@ function RaceHeader({ d, onSynced, stale }: { d: Dashboard; onSynced: () => void
   );
 }
 
+// The build as a track to race day: past phases full, the current one filling up, and a
+// marker on today. The names sit under it on wide screens; the current phase is spelled out
+// below it everywhere, which is also what a screen reader gets.
 function Phases({ d }: { d: Dashboard }) {
   const start = d.phases[0].start_date;
   const total = Math.max(1, daysBetween(start, d.race.date));
   const at = Math.min(1, Math.max(0, daysBetween(start, d.today) / total));
-  const now = d.phase_now === null ? null : d.phases[d.phase_now];
+  const i = d.phase_now;
+  const now = i === null ? null : d.phases[i];
+  const state = (k: number) => (k === i ? "now" : i !== null && k < i ? "past" : "");
+  const grow = (k: number) => daysBetween(d.phases[k].start_date, d.phases[k].end_date) + 1;
+  const filled = now ? Math.min(1, (daysBetween(now.start_date, d.today) + 1) / grow(i!)) : 0;
   return (
     <div className="phases-now">
-      <div className="phase-bar" aria-hidden="true">
-        {d.phases.map((p, i) => (
-          <span
-            key={p.name}
-            className={i === d.phase_now ? "now" : i < (d.phase_now ?? -1) ? "past" : ""}
-            style={{ flexGrow: daysBetween(p.start_date, p.end_date) + 1 }}
-          >
-            {p.name}
+      <div className="track" aria-hidden="true">
+        {d.phases.map((p, k) => (
+          <span key={p.name} className={state(k)} style={{ flexGrow: grow(k) }}>
+            {k === i && <b style={{ width: `${filled * 100}%` }} />}
           </span>
         ))}
-        <i style={{ left: `${at * 100}%` }} />
+        <i className="runner" style={{ left: `${at * 100}%` }} />
       </div>
+      <ol className="track-names" aria-hidden="true">
+        {d.phases.map((p, k) => <li key={p.name} className={state(k)} style={{ flexGrow: grow(k) }}>{p.name}</li>)}
+      </ol>
       {now && (
-        <details>
+        <details className="phase-note">
           <summary>
-            {now.name} until {shortDate(now.end_date)}: {now.weekly_km_low} to {now.weekly_km_high} km a week
+            <span>Phase {i! + 1} of {d.phases.length}: <strong>{now.name}</strong></span>
+            <span>until {shortDate(now.end_date)}, {now.weekly_km_low} to {now.weekly_km_high} km a week</span>
           </summary>
           <p>{now.focus}</p>
           {now.intensity_note && <p>{now.intensity_note}</p>}
@@ -223,50 +230,90 @@ const KIND: Record<string, string> = {
   tempo: "Steady run", strength: "Gym", rest: "Rest", race: "Race",
 };
 
+// A day at a glance, for the strip: what the dot shows and what the label under it says.
+function dayState(day: Dashboard["week_days"][number], today: string) {
+  const shown = day.sessions.filter((s) => s.type !== "rest");
+  const runs = shown.filter((s) => s.type !== "strength");
+  const gym = shown.length > runs.length;
+  const mins = runs.reduce((t, s) => t + (s.duration_min ?? 0), 0);
+  if (day.run_km > 0) return { cls: "ran", label: num(day.run_km), says: `ran ${num(day.run_km)} km` };
+  if (runs.length) {
+    const what = `${KIND[runs[0].type] ?? runs[0].type}${mins ? `, ${duration(mins)}` : ""}${gym ? ", and gym" : ""}`;
+    return day.date < today
+      ? { cls: "missed", label: "", says: `${what}, not run` }
+      : { cls: "planned", label: mins ? duration(mins) : "Run", says: what };
+  }
+  if (gym) return { cls: "none", label: "Gym", says: "gym" };
+  return { cls: "none", label: "", says: day.sessions.length ? "rest" : day.date < today ? "no run" : "nothing planned" };
+}
+
 function Week({ d }: { d: Dashboard }) {
   const wk = d.weeks.find((w) => w.is_current);
   const [open, setOpen] = useState<string | null>(null);
+  const [picked, setPicked] = useState(
+    d.week_days.some((x) => x.date === d.today) ? d.today : d.week_days[0]?.date,
+  );
+  const day = d.week_days.find((x) => x.date === picked);
+  const run = wk?.actual_km ?? 0;
+  const toCome = wk?.to_come_km ?? 0;
+  const shown = day ? day.sessions.filter((s) => s.type !== "rest") : [];
   return (
     <section className="panel" aria-labelledby="week-h">
       <h2 id="week-h">This week</h2>
       {wk && (
-        <p className="figures">
-          <span><strong>{num(wk.actual_km ?? 0)} km</strong> run</span>
-          <span><strong>{num(wk.to_come_km ?? 0)} km</strong> still to come</span>
-        </p>
+        <>
+          <p className="figures">
+            <span><strong>{num(run)} km</strong> run</span>
+            <span><strong>{num(toCome)} km</strong> still to come</span>
+          </p>
+          {run + toCome > 0 && (
+            <div className="week-bar" aria-hidden="true">
+              {run > 0 && <b style={{ width: `${(run / (run + toCome)) * 100}%` }} />}
+              {toCome > 0 && <i />}
+            </div>
+          )}
+        </>
       )}
-      <ul className="days">
-        {d.week_days.map((day) => {
-          const shown = day.sessions.filter((s) => s.type !== "rest");
-          const past = day.date < d.today;
-          const isToday = day.date === d.today;
+      <ol className="strip">
+        {d.week_days.map((x) => {
+          const st = dayState(x, d.today);
           return (
-            <li key={day.date} className={isToday ? "is-today" : past ? "is-past" : ""}>
-              <span className="when">{weekday(day.date)} <span className="quiet">{parseDay(day.date).getDate()}</span></span>
-              <div>
-                {shown.map((s) => (
-                  <div key={s.id}>
-                    <button className="row-button" aria-expanded={open === String(s.id)}
-                      onClick={() => setOpen(open === String(s.id) ? null : String(s.id))}>
-                      <span>{KIND[s.type] ?? s.type}{s.optional && ", optional"}</span>
-                      <span className="quiet">{s.duration_min ? duration(s.duration_min) : ""}</span>
-                      <StatusMark status={s.status} type={s.type} />
-                    </button>
-                    {open === String(s.id) && <SessionDetail s={s} />}
-                  </div>
-                ))}
-                {/* A run with no session behind it still happened. */}
-                {day.run_km > 0 && !shown.some((s) => s.actual_km) && (
-                  <p className="extra">Ran {num(day.run_km)} km{shown.length ? "" : ", not in the plan"}</p>
-                )}
-                {shown.length === 0 && day.run_km === 0 && (
-                  <p className="extra quiet">{day.sessions.length ? "Rest" : past ? "No run" : "Nothing planned"}</p>
-                )}
-              </div>
+            <li key={x.date}>
+              <button className={`${st.cls}${x.date === d.today ? " is-today" : ""}`}
+                aria-pressed={x.date === picked} aria-label={`${dayDate(x.date)}: ${st.says}`}
+                onClick={() => { setPicked(x.date); setOpen(null); }}>
+                <span className="wd">{weekday(x.date).slice(0, 1)}</span>
+                <span className="dn">{parseDay(x.date).getDate()}</span>
+                <span className="pip" />
+                <span className="pl">{st.label}</span>
+              </button>
             </li>
           );
         })}
-      </ul>
+      </ol>
+      {day && (
+        <div className="day-detail" aria-live="polite">
+          <h3>{day.date === d.today ? `Today, ${dayDate(day.date)}` : dayDate(day.date)}</h3>
+          {shown.map((s) => (
+            <div key={s.id}>
+              <button className="row-button" aria-expanded={open === String(s.id)}
+                onClick={() => setOpen(open === String(s.id) ? null : String(s.id))}>
+                <span>{KIND[s.type] ?? s.type}{s.optional && ", optional"}</span>
+                <span className="quiet">{s.duration_min ? duration(s.duration_min) : ""}</span>
+                <StatusMark status={s.status} type={s.type} />
+              </button>
+              {open === String(s.id) && <SessionDetail s={s} />}
+            </div>
+          ))}
+          {/* A run with no session behind it still happened. */}
+          {day.run_km > 0 && !shown.some((s) => s.actual_km) && (
+            <p className="extra">Ran {num(day.run_km)} km{shown.length ? "" : ", not in the plan"}</p>
+          )}
+          {shown.length === 0 && day.run_km === 0 && (
+            <p className="extra quiet">{day.sessions.length ? "Rest" : day.date < d.today ? "No run" : "Nothing planned"}</p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

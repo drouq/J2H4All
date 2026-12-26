@@ -42,6 +42,20 @@ const VIEWS = [
   { id: "settings", name: "Settings" },
   { id: "setup", name: "Setup" },
 ] as const;
+
+// One-colour line icons for the tabs (24px grid, drawn with the text colour).
+const ICONS: Record<string, string> = {
+  home: "M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4z",
+  plan: "M4 6.5h16V20H4zM4 10.5h16M8.5 4v4M15.5 4v4",
+  trends: "M3.5 17.5l5.5-5.5 4 4 7.5-7.5M15 8.5h5.5V14",
+  notes: "M5 19.5h3.5L19 9l-3.5-3.5L5 16zM13.5 7.5l3.5 3.5",
+  settings: "M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 5v4M9 10v4M17 15v4",
+  setup: "M4.5 7.5l2 2 3.5-3.5M4.5 15.5l2 2 3.5-3.5M13 8h7M13 16h7",
+};
+const Icon = ({ id }: { id: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={2}
+    strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[id]} /></svg>
+);
 type View = (typeof VIEWS)[number]["id"];
 
 function currentView(): View {
@@ -90,8 +104,11 @@ function Views({ me }: { me: Me }) {
   return (
     <>
       <nav className="nav" aria-label="Main">
+        <span className="brand" aria-hidden="true">J2H<b>4All</b></span>
         {VIEWS.filter((v) => v.id !== "setup" || unfinished || view === "setup").map((v) => (
-          <a key={v.id} href={`#${v.id}`} aria-current={v.id === view ? "page" : undefined}>{v.name}</a>
+          <a key={v.id} href={`#${v.id}`} aria-current={v.id === view ? "page" : undefined}>
+            <Icon id={v.id} /><span>{v.name}</span>
+          </a>
         ))}
       </nav>
       <main ref={main} tabIndex={-1}>
