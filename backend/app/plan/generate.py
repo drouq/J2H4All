@@ -125,7 +125,8 @@ def generate_macro_plan(db, today: date) -> dict:
         "slotted in if there is one. Ground the ramp in their current weekly volume and acute:chronic "
         "load — do not prescribe a jump their recent training doesn't support. Read the in-progress week "
         "(`garmin_summary.this_week_so_far`) as partial, never as a finished week, and weigh walking and "
-        "hiking (`weekly_walking_hiking`) as the summary's basis note says. Phases must be contiguous and "
+        "hiking (`weekly_walking_hiking`) and other training (`weekly_other_training`) as the summary's "
+        "basis notes say. Phases must be contiguous and "
         "end on race day."
     )
     return _call_guarded("Macro-plan generation", "phases", lambda: call_tool(

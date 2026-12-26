@@ -266,3 +266,19 @@ def test_walks_and_hikes_show_but_never_count_as_running(db):
     assert round(sum(w["km"] for w in foot.values()), 1) == 30.1
     assert sum(w["km"] for w in g["weekly_running"]) == 10.0
     assert "NOT counted" in g["walking_hiking_basis"]
+
+
+def test_gym_cross_training_and_mobility_hours_per_week(db):
+    today = date(2026, 12, 26)
+    _run(db, 9301, date(2026, 12, 15), 10.0, atype="strength_training")   # helper: 1 h
+    _run(db, 9302, date(2026, 12, 16), 10.0, atype="resort_snowboarding")
+    _run(db, 9303, date(2026, 12, 17), 5.0, atype="yoga")
+    _run(db, 9304, date(2026, 12, 18), 5.0, atype="indoor_cardio")
+    _run(db, 9305, date(2026, 12, 19), 5.0, atype="hiking")     # on foot, not "other"
+    _run(db, 9306, date(2026, 12, 20), 10.0)
+    g = garmin_summary(db, today)
+    (wk,) = g["weekly_other_training"]
+    assert (wk["strength_h"], wk["cross_training_h"], wk["mobility_h"]) == (1.0, 1.5, 0.5)
+    assert wk["cross_training_types"] == ["indoor_cardio", "resort_snowboarding"]
+    assert sum(w["km"] for w in g["weekly_running"]) == 10.0
+    assert "NOT counted" in g["other_training_basis"]

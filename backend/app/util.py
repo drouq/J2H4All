@@ -11,6 +11,10 @@ from datetime import UTC, date, datetime
 RUN_TYPES = ("running", "trail_running", "treadmill_running", "track_running", "ultra_run", "indoor_running")
 # Walks and hikes: time on feet that is not running (plan/summary.py garmin_summary).
 ON_FOOT_TYPES = ("walking", "casual_walking", "speed_walking", "hiking")
+# Everything else is "other training" (garmin_summary.weekly_other_training): strength,
+# mobility (below), or cross-training (any remaining type: cardio, cycling, snow sports…).
+STRENGTH_TYPES = ("strength_training",)
+MOBILITY_TYPES = ("mobility", "yoga", "pilates", "stretching", "breathwork")
 
 
 def utcnow() -> datetime:

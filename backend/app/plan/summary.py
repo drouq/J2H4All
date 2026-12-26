@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from ..context.store import snapshot as context_snapshot
 from ..models import Activity, FitnessMarker, Session, SessionResult, WellnessDaily
-from ..util import ON_FOOT_TYPES, RUN_TYPES
+from ..util import MOBILITY_TYPES, ON_FOOT_TYPES, RUN_TYPES, STRENGTH_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -153,17 +153,31 @@ def garmin_summary(db: DbSession, today: date, weeks: int = 16) -> dict:
     # the reference deployment ten days of 10-20 km hikes read as "did nothing".
     this_monday = today - timedelta(days=today.weekday())
     week_foot: dict[date, dict] = defaultdict(lambda: {"km": 0.0, "hours": 0.0, "count": 0, "elev_m": 0.0})
+    # Gym, cross-training and mobility hours per week: without them a snow-sport week
+    # or a heavy gym block is invisible except through Garmin's HR-based load figure.
+    week_other: dict[date, dict] = defaultdict(
+        lambda: {"strength_h": 0.0, "cross_h": 0.0, "mobility_h": 0.0, "cross_types": set()})
     for aid, start_local, start_utc, atype, dist_m, dur_s, elev_m in acts:
         start = start_local or start_utc
         if not atype or not any(atype.startswith(p) for p in RUN_TYPES):
-            if atype and atype.startswith(ON_FOOT_TYPES) and start is not None:
-                m = start.date() - timedelta(days=start.date().weekday())
-                if m >= since:
+            m = start.date() - timedelta(days=start.date().weekday()) if start is not None else None
+            if atype and m is not None and m >= since:
+                if atype.startswith(ON_FOOT_TYPES):
                     w = week_foot[m]
                     w["km"] += (dist_m or 0) / 1000.0
                     w["hours"] += (dur_s or 0) / 3600.0
                     w["count"] += 1
                     w["elev_m"] += elev_m or 0.0
+                else:
+                    o = week_other[m]
+                    h = (dur_s or 0) / 3600.0
+                    if atype.startswith(STRENGTH_TYPES):
+                        o["strength_h"] += h
+                    elif atype.startswith(MOBILITY_TYPES):
+                        o["mobility_h"] += h
+                    else:
+                        o["cross_h"] += h
+                        o["cross_types"].add(atype)
             continue
         if start is None:
             continue
@@ -208,6 +222,13 @@ def garmin_summary(db: DbSession, today: date, weeks: int = 16) -> dict:
          "count": w["count"], "elev_m": round(w["elev_m"]),
          **({"in_progress": True} if m == this_monday else {})}
         for m, w in sorted(week_foot.items())
+    ]
+    other_training = [
+        {"week": _iso_week(m), "strength_h": round(o["strength_h"], 1),
+         "cross_training_h": round(o["cross_h"], 1), "mobility_h": round(o["mobility_h"], 1),
+         **({"cross_training_types": sorted(o["cross_types"])} if o["cross_types"] else {}),
+         **({"in_progress": True} if m == this_monday else {})}
+        for m, o in sorted(week_other.items())
     ]
     monthly = [
         {"month": m, "km": round(monthly_km[m], 1), "runs": monthly_runs[m],
@@ -318,6 +339,15 @@ def garmin_summary(db: DbSession, today: date, weeks: int = 16) -> dict:
             "load, so weeks of heavy walking with little running are a smaller detraining than the "
             "run km alone suggest, and can justify a slightly higher starting point. They are never "
             "running km: don't add them to run volume or to the 10%/week ramp."),
+        "weekly_other_training": other_training,
+        "other_training_basis": (
+            "Hours of everything else the watch recorded, per week: strength (gym), cross-training "
+            "(any other cardio or sport: indoor cardio, cycling, HIIT, racket sports, snow sports…, "
+            "types listed) and mobility (mobility, yoga, pilates). NOT counted in any running figure. "
+            "Use it to see whether planned gym sessions happen, and as fatigue context: a big "
+            "cross-training or snow-sport week is real load on the legs even with few run km, so "
+            "don't read that week's low running as freshness. acute_chronic already includes "
+            "activities recorded with heart rate."),
         "monthly_running_full_history": monthly,
         "recent_4wk_avg_km": recent_4wk_avg_km,
         "peak_4wk_avg_km": peak_4wk_avg_km,
