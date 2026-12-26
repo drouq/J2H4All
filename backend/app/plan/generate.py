@@ -123,7 +123,10 @@ def generate_macro_plan(db, today: date) -> dict:
         + doctrine.format_for(db, today).phases
         + ") with weekly volume ranges and intensity focus, and the B-race's mini-taper and rebound "
         "slotted in if there is one. Ground the ramp in their current weekly volume and acute:chronic "
-        "load — do not prescribe a jump their recent training doesn't support. Phases must be contiguous and end on race day."
+        "load — do not prescribe a jump their recent training doesn't support. Read the in-progress week "
+        "(`garmin_summary.this_week_so_far`) as partial, never as a finished week, and weigh walking and "
+        "hiking (`weekly_walking_hiking`) as the summary's basis note says. Phases must be contiguous and "
+        "end on race day."
     )
     return _call_guarded("Macro-plan generation", "phases", lambda: call_tool(
         task="macro_plan",
@@ -145,7 +148,9 @@ def generate_sessions(db, today: date, macro: dict, days: int = SESSION_WINDOW_D
         "Add fueling notes where relevant (long runs, race-specific work). Respect treadmill windows and injuries. "
         "The athlete's `context.preferences` are standing AGREEMENTS, not hints: before recording, count the "
         "run-days in each week (a short Z1 recovery jog IS a run) against their run-frequency cap, mark any "
-        "optional run with '[Optional]' in its title, and structure strength days around their stated gym habits."
+        "optional run with '[Optional]' in its title, and structure strength days around their stated gym habits. "
+        "The current week is already partly run (`garmin_summary.this_week_so_far`): sessions you date this "
+        "week ADD to it, so size them against the week's TOTAL, and judge next week's step from that total."
     )
     content = (
         "Athlete state and the approved macro plan as JSON. Generate the next "

@@ -276,6 +276,8 @@ _INTERNAL_PREF_KEYS = {
     # short-lived credential and the chat id is machine state neither the coach nor
     # the context panel has any business seeing.
     "telegram_bound_chat_id", "telegram_pair_code",
+    # coach/pause.py: the off-season switch. A chat capture must never flip it.
+    "coaching_paused_since",
 }
 _INTERNAL_PREF_PREFIXES = ("alert_",)
 

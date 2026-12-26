@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from ..context.store import snapshot as context_snapshot
 from ..models import Activity, FitnessMarker, Session, SessionResult, WellnessDaily
-from ..util import RUN_TYPES
+from ..util import ON_FOOT_TYPES, RUN_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -149,10 +149,22 @@ def garmin_summary(db: DbSession, today: date, weeks: int = 16) -> dict:
     monthly_elev: dict[str, float] = defaultdict(float)
     longest_run_km = 0.0
     longest_run_date: date | None = None
+    # Walks and hikes, per week: every total here used to be running only, so in
+    # the reference deployment ten days of 10-20 km hikes read as "did nothing".
+    this_monday = today - timedelta(days=today.weekday())
+    week_foot: dict[date, dict] = defaultdict(lambda: {"km": 0.0, "hours": 0.0, "count": 0, "elev_m": 0.0})
     for aid, start_local, start_utc, atype, dist_m, dur_s, elev_m in acts:
-        if not atype or not any(atype.startswith(p) for p in RUN_TYPES):
-            continue
         start = start_local or start_utc
+        if not atype or not any(atype.startswith(p) for p in RUN_TYPES):
+            if atype and atype.startswith(ON_FOOT_TYPES) and start is not None:
+                m = start.date() - timedelta(days=start.date().weekday())
+                if m >= since:
+                    w = week_foot[m]
+                    w["km"] += (dist_m or 0) / 1000.0
+                    w["hours"] += (dur_s or 0) / 3600.0
+                    w["count"] += 1
+                    w["elev_m"] += elev_m or 0.0
+            continue
         if start is None:
             continue
         d = start.date()
@@ -178,8 +190,24 @@ def garmin_summary(db: DbSession, today: date, weeks: int = 16) -> dict:
         {"week": _iso_week(monday), "km": round(week_km[monday], 1), "runs": week_runs[monday],
          "elev_m": round(week_elev[monday]),
          # Flagged so a huge week reads as "they raced", not "they trained this much".
-         **({"includes_race": True} if monday in week_has_race else {})}
+         **({"includes_race": True} if monday in week_has_race else {}),
+         # The current week is partial. Unflagged, a plan draft in the reference
+         # deployment read a partial week as finished and stacked a full weekend on it.
+         **({"in_progress": True, "through": today.isoformat()} if monday == this_monday else {})}
         for monday in sorted(week_km) if monday >= since
+    ]
+    this_week = {
+        "week": _iso_week(this_monday), "from": this_monday.isoformat(), "through": today.isoformat(),
+        "run_km": round(week_km.get(this_monday, 0.0), 1), "runs": week_runs.get(this_monday, 0),
+        "note": ("IN PROGRESS. Anything planned for the rest of this week ADDS to these km: the week's "
+                 "total is this plus the remaining sessions, and the ramp into next week is judged from "
+                 "that total."),
+    }
+    walking_hiking = [
+        {"week": _iso_week(m), "km": round(w["km"], 1), "hours": round(w["hours"], 1),
+         "count": w["count"], "elev_m": round(w["elev_m"]),
+         **({"in_progress": True} if m == this_monday else {})}
+        for m, w in sorted(week_foot.items())
     ]
     monthly = [
         {"month": m, "km": round(monthly_km[m], 1), "runs": monthly_runs[m],
@@ -282,6 +310,14 @@ def garmin_summary(db: DbSession, today: date, weeks: int = 16) -> dict:
         "as_of": today.isoformat(),
         "weeks_covered": weeks,
         "weekly_running": weekly[-weeks:],
+        "this_week_so_far": this_week,
+        "weekly_walking_hiking": walking_hiking,
+        "walking_hiking_basis": (
+            "Walks and hikes the watch recorded, NOT counted in any running figure here. They are "
+            "time on feet: they keep tissue tolerance and aerobic base at a fraction of running's "
+            "load, so weeks of heavy walking with little running are a smaller detraining than the "
+            "run km alone suggest, and can justify a slightly higher starting point. They are never "
+            "running km: don't add them to run volume or to the 10%/week ramp."),
         "monthly_running_full_history": monthly,
         "recent_4wk_avg_km": recent_4wk_avg_km,
         "peak_4wk_avg_km": peak_4wk_avg_km,

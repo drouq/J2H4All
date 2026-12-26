@@ -210,3 +210,13 @@ def test_other_formats_keep_the_endurance_currency(db, fmt):
     assert "Time-on-feet is the currency" in doctrine.full_doctrine(db)
     assert "Training currency: time-on-feet" in doctrine.compact_doctrine(db)
     assert "Goal pace is the currency" not in doctrine.full_doctrine(db)
+
+
+def test_road_ultra_covers_the_race_clock_and_self_support():
+    """A 50 km self-supported run and a 24-hour crewed race are both road ultras: the
+    doctrine must name the daylight/night split and the support model, not assume one."""
+    from app.coach.formats import road_ultra
+    text = road_ultra.RACE_DEMANDS + road_ultra.TRAINING_ADDENDA
+    for needle in ("fits in daylight", "runs into the night", "SELF-SUPPORTED",
+                   "bail-out plan", "Rehearse the race clock"):
+        assert needle in text, needle

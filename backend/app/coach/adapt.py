@@ -27,8 +27,15 @@ def post_sync_coaching(db: DbSession) -> None:
     """After a sync: read completed runs, then raise a red flag if something's acute."""
     from ..telegram import send_proposal_card_sync
     from . import postrun, redflag
+    from .pause import is_paused
     from .schedule import local_today
 
+    if is_paused(db):
+        # Off-season (coach/pause.py): no plan to read runs against, and a red flag
+        # would propose changes to a plan that isn't running. The sync itself, and
+        # the history it fills, carry on.
+        logger.info("Coaching paused: skipping post-sync coaching")
+        return
     today = local_today(db)                     # user-local day, not server-UTC
 
     # Each stage is guarded on its own: they're independent coaching surfaces, and a

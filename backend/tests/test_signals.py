@@ -233,3 +233,36 @@ def test_peak_block_survives_a_history_shorter_than_four_weeks(db):
     g = garmin_summary(db, date.today())
     assert g["peak_4wk_avg_km"] is None and g["peak_4wk_ending"] is None
     assert g["recent_4wk_avg_km"] is not None      # the rest of the bundle still builds
+
+
+# The current week is partial, and walks/hikes are time on feet (both found in the
+# reference deployment: a draft stacked a full weekend on a partial week, and ten days
+# of hiking were invisible because every total was running-only).
+
+def test_the_current_week_is_flagged_in_progress(db):
+    today = date(2026, 12, 26)                       # a Saturday
+    _run(db, 9101, date(2026, 12, 22), 8.0)
+    _run(db, 9102, date(2026, 12, 24), 8.7)
+    _run(db, 9103, date(2026, 12, 16), 16.0)         # last week
+    g = garmin_summary(db, today)
+    weeks = {w["week"]: w for w in g["weekly_running"]}
+    assert weeks[g["this_week_so_far"]["week"]].get("in_progress") is True
+    assert sum(1 for w in g["weekly_running"] if w.get("in_progress")) == 1
+    assert g["this_week_so_far"]["run_km"] == 16.7
+    assert g["this_week_so_far"]["from"] == "2026-12-21"
+    assert "ADDS" in g["this_week_so_far"]["note"]
+
+
+def test_walks_and_hikes_show_but_never_count_as_running(db):
+    today = date(2026, 12, 26)
+    _run(db, 9201, date(2026, 12, 9), 17.8, atype="walking")
+    _run(db, 9202, date(2026, 12, 14), 8.2, atype="hiking")
+    _run(db, 9203, date(2026, 12, 15), 4.1, atype="hiking")
+    _run(db, 9204, date(2026, 12, 15), 5.0, atype="cycling")   # not on foot
+    _run(db, 9205, date(2026, 12, 16), 10.0)
+    g = garmin_summary(db, today)
+    foot = {w["week"]: w for w in g["weekly_walking_hiking"]}
+    assert sum(w["count"] for w in foot.values()) == 3
+    assert round(sum(w["km"] for w in foot.values()), 1) == 30.1
+    assert sum(w["km"] for w in g["weekly_running"]) == 10.0
+    assert "NOT counted" in g["walking_hiking_basis"]

@@ -9,6 +9,8 @@ from datetime import UTC, date, datetime
 # activities in rollups, trends, and planned-vs-actual result linking.
 # A new Garmin run subtype needs adding HERE only.
 RUN_TYPES = ("running", "trail_running", "treadmill_running", "track_running", "ultra_run", "indoor_running")
+# Walks and hikes: time on feet that is not running (plan/summary.py garmin_summary).
+ON_FOOT_TYPES = ("walking", "casual_walking", "speed_walking", "hiking")
 
 
 def utcnow() -> datetime:

@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     # The brief runs at 10:00 local: pick an hour AFTER your daily sync cron lands
     # so it briefs on last night's sleep/HRV, not yesterday's. A non-zero minute
     # needs the tick cron denser than hourly (see render*.yaml j2h4all-tick).
+    # The two DAILY beats (brief + debrief) can be switched off, leaving the Sunday
+    # review as the only scheduled message: the reference deployment did, finding
+    # they added little once the athlete knew the plan. /brief and /debrief still
+    # work on demand either way. DAILY_BEATS_ENABLED=false turns them off.
+    daily_beats_enabled: bool = True
     morning_brief_hour: int = 10
     morning_brief_minute: int = 0
     # End-of-day debrief (22:00): one prompt merging the subjective check-in (feel)

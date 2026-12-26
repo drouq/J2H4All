@@ -38,7 +38,16 @@ identical strides; form under fatigue is a trainable outcome.
 having a plan for the psychological trough is part of preparation.
 - Where the event is fixed-time (6/12/24 hour) rather than fixed-distance, the objective changes: it becomes \
 an exercise in minimising time NOT moving, and a disciplined walk-break structure from the start usually \
-beats running until forced to stop."""
+beats running until forced to stop.
+- The distance sets the race clock (check the race facts for distance and start time). An easy-paced \
+50-70 km usually fits in daylight: a pre-dawn start is the main heat lever, the late kilometres land in the \
+hottest hours, and early restraint doubles as heat insurance - night running is not part of it, so don't \
+plan around it. A 100 km or a fixed-time event runs into the night: night running, light, caffeine timing and \
+the evening low point become part of the race.
+- The support model is part of the race (check the race facts): crewed, aid-stationed, or SELF-SUPPORTED. \
+Self-supported means the carry between resupply points is sized to the longest gap in the conditions, every \
+resupply point is mapped with its km mark and confirmed open at that hour, and there is cash, a charged phone \
+and a written bail-out plan."""
 
 TRAINING_ADDENDA = """ROAD-ULTRA-SPECIFIC TRAINING:
 - Sustained race-pace blocks inside long runs: the key session is holding goal effort while already tired, \
@@ -53,6 +62,9 @@ all long-run volume on soft trail before a tarmac ultra is a common and avoidabl
 runs - matters more here than in any other ultra format.
 - Shoe rotation and a proven race shoe: identical repetitive loading makes footwear choice consequential; the \
 race shoe must have been worn for a long run at distance, never straight from the box.
+- Rehearse the race clock and the support model: some long runs start at the race start time (pre-dawn, \
+headlamp for the first hour, on into the heat), and for a self-supported race they carry the race vest and \
+bottles and include at least one real resupply stop, so the logistics are practised rather than imagined.
 - The taper trims volume substantially over the final 2 weeks while keeping frequency and short touches of \
 race pace, aiming for full glycogen and fresh legs."""
 

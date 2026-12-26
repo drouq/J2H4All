@@ -7,6 +7,9 @@ and fires each beat at its configured local hour, at most once per local day.
 - daily debrief  → daily at daily_debrief_hour (22:00 — feel + life factors, merged)
 - weekly review  → Sunday at weekly_review_hour (23:00)
 
+The two daily beats fire only while settings.daily_beats_enabled is on, and no beat
+fires while coaching is paused (coach/pause.py).
+
 (If a beat is ever configured on a half-hour, run the tick cron denser than hourly.)
 """
 
@@ -105,13 +108,17 @@ def run_tick(db: DbSession, now_local: datetime | None = None) -> list[str]:
     today = now.date()
     fired: list[str] = []
 
+    from .pause import is_paused
     due = []
-    if _due_now(now, settings.morning_brief_hour, settings.morning_brief_minute):
-        due.append("morning_brief")
-    if _due_now(now, settings.daily_debrief_hour):
-        due.append("daily_debrief")
+    if settings.daily_beats_enabled:
+        if _due_now(now, settings.morning_brief_hour, settings.morning_brief_minute):
+            due.append("morning_brief")
+        if _due_now(now, settings.daily_debrief_hour):
+            due.append("daily_debrief")
     if now.weekday() == 6 and _due_now(now, settings.weekly_review_hour):  # Sunday
         due.append("weekly_review")
+    if is_paused(db):
+        due = []  # off-season (coach/pause.py); the watchdogs below still run
 
     from .. import monitor
     from . import adapt

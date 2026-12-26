@@ -109,6 +109,12 @@ active goal and plan, so it fits any format. The placeholder goal counts as no r
 warning readings stay separate rather than being combined into a readiness score, and heat
 acclimation carries no verdict because the goal doesn't record the race's climate. `tsconfig` targets ES2020, so no `Array.at()`.
 
+It installs as a phone app (PWA). `frontend/public/` holds the manifest, the icons (drawn by
+`frontend/scripts/make_icons.py` from the dark theme's colours) and `sw.js`. Pages and `/api`
+reads go network-first, with the last good copy kept for offline. `/auth/*` is never cached,
+and signing out clears the cache. On a phone, open the app's URL and use the browser's "Add to
+Home Screen" (iPhone: Safari's Share button; Android: Chrome's menu, "Install app").
+
 ### Model tiering
 
 Tasks map to models in `config.DEFAULT_MODELS`, overridable at runtime via a
@@ -496,6 +502,31 @@ with `None` keeping the endurance default. The marathon format also tells the co
 the target against current fitness and say plainly when it isn't supported. **When adding a
 format, grep every prompt for the vocabulary of the formats that already exist, not just the
 format module.**
+
+### A partial week read as a finished one
+
+The coach gets weekly running km. The current week sat in that list looking like any other
+week, so in the reference deployment a plan draft read the 3 days run so far as a finished
+week. It then planned a full weekend on top: that week came out far bigger than intended,
+and the following week dropped. `garmin_summary` now flags the current week `in_progress`
+and adds a `this_week_so_far` block whose note says sessions planned this week ADD to it.
+Both plan prompts point at it. The same draft was also blind to ten days of 10-20 km hikes,
+because every total counted running only. Walks and hikes now appear per week
+(`weekly_walking_hiking`, `ON_FOOT_TYPES`), with a basis note: time on feet that softens
+detraining, never counted as running km. **Any rolled-up number the coach reads must say
+what it leaves out.**
+
+### Off-season is a state, not an absence
+
+Between a goal race and the next goal, every proactive message is noise: there's no plan
+to brief on or review. `/pause` and `/resume` (Telegram) flip `coach/pause.py`'s flag, an
+internal preference, so it needs no migration and a chat capture can't flip it. While
+paused, the tick fires no beats and post-sync coaching returns early. Sync, reconcile,
+watchdogs and backups keep running, and anything the athlete asks for still works. Keep the
+goal row active while paused: with no active goal, the doctrine has nothing to coach toward.
+Separately, `DAILY_BEATS_ENABLED=false` drops the daily brief and debrief and keeps the Sunday
+review. The reference deployment found the daily pair added little once the athlete knew
+the plan.
 
 ---
 

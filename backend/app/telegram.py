@@ -335,6 +335,10 @@ async def handle_update(update: dict) -> None:
         await asyncio.to_thread(_send_debrief_prompt)  # /checkin & /log alias the merged debrief
     elif text.startswith("/brief"):
         await asyncio.to_thread(_send_brief)
+    elif text.startswith("/pause"):
+        await send_message(chat_id, await asyncio.to_thread(_set_pause, True))
+    elif text.startswith("/resume"):
+        await send_message(chat_id, await asyncio.to_thread(_set_pause, False))
     elif text.startswith("/push"):
         await send_message(chat_id, "Pushing the current plan to your calendar and watch...")
         await asyncio.to_thread(_push_plan)
@@ -349,6 +353,8 @@ COMMANDS = (
     "/debrief — end-of-day: how you feel + life factors (alcohol, sleep, stress)\n"
     "/brief — today's brief\n"
     "/push — re-sync the current plan to Google Calendar + watch\n"
+    "/pause — off-season: the coach stops messaging (Garmin keeps syncing)\n"
+    "/resume — switch the coaching back on\n"
     "/help — this list\n\n"
     "Or just ask me anything — fueling, a recent run, pacing, taper, race strategy — "
     "and I'll answer as your coach. Ask me to change your plan (move/lengthen/swap a "
@@ -381,19 +387,44 @@ def _push_plan() -> None:
         db.close()
 
 
+def _set_pause(paused: bool) -> str:
+    """/pause and /resume (coach/pause.py). Pausing leaves the plan alone: removing
+    sessions is a plan change and goes through a card."""
+    from .coach.pause import is_paused, set_paused
+    from .db import SessionLocal
+    db = SessionLocal()
+    try:
+        was = is_paused(db)
+        set_paused(db, paused)
+    finally:
+        db.close()
+    if paused:
+        return ("⏸️ Coaching paused." if not was else "⏸️ Already paused.") + (
+            " No scheduled messages or run follow-ups until you send /resume. Garmin keeps "
+            "syncing, and you can still message me or ask for /brief any time.")
+    if not was:
+        return "▶️ Coaching wasn't paused; nothing changed."
+    return ("▶️ Coaching resumed: scheduled messages and run follow-ups are back on. "
+            "If there's a new goal, tell me about it and I'll draft a plan for it.")
+
+
 def _status_text() -> str:
+    from .coach.pause import paused_since
     from .db import SessionLocal
     from .garmin.sync import sync_status_summary
     db = SessionLocal()
     try:
         s = sync_status_summary(db)
+        since = paused_since(db)
     finally:
         db.close()
+    paused = (f"\nCoaching paused since {since:%d %b} (/resume to switch it back on)."
+              if since else "")
     if not s["last_run"]:
-        return "No syncs yet. Send /sync to pull Garmin data."
+        return "No syncs yet. Send /sync to pull Garmin data." + paused
     staleness = (f"{s['staleness_hours']}h since last successful sync"
                  if s["staleness_hours"] is not None else "never synced successfully")
-    return f"Last sync: {s['last_run']['status']} ({s['last_run']['kind']}). {staleness}."
+    return f"Last sync: {s['last_run']['status']} ({s['last_run']['kind']}). {staleness}." + paused
 
 
 def send_typing(chat_id: str | None = None) -> None:
