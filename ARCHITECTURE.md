@@ -101,21 +101,27 @@ reasoning that keeps the model tier in `config.py`. An unknown format resolves t
 
 `App.tsx` holds the `#hash` views and an error boundary per view: `Home`, `Plan`, `Trends`,
 `Context` (the Notes page), `Settings` (Garmin sync, `Calendar`, `Backup`) and `Setup`, which
-keeps a tab until every step is done; `api.ts` for typed fetch. Charts are hand-rolled inline
-SVG (`BarChart.tsx`, `Trends.tsx`) — no chart library.
+keeps a tab until every step is done; `api.ts` for typed fetch. Each tab has a one-colour line
+icon in `ICONS` (`App.tsx`), so **a new view needs an entry there** or its tab shows a blank
+icon. Charts are hand-rolled inline SVG (`BarChart.tsx`, `Trends.tsx`) — no chart library.
+Styles are one hand-written `index.css`; the font is Public Sans (`fonts/`, OFL).
 
 `Home` reads one rollup, `GET /api/dashboard` (`app/dashboard.py`), built only from the
 active goal and plan, so it fits any format. The placeholder goal counts as no race. Its
 warning readings stay separate rather than being combined into a readiness score, and heat
 acclimation carries no verdict because the goal doesn't record the race's climate. `tsconfig` targets ES2020, so no `Array.at()`.
 
-The layout is phone-first: below 40rem the tabs move to a bottom bar of one-colour icons,
-Home's week becomes a seven-day strip (tap a day for its sessions), and every view must fit a
-320px screen at double text size. Two rules keep it that way. Grid and flex children that
-hold long unbreakable text need `min-width: 0` (in the reference deployment the race
-header's `nowrap` phase labels pushed Home 285px past a phone's edge). And big numbers get
-`overflow-wrap: normal`, so they break at the space before their unit, never inside the
-digits. Colour roles are in the comment at the top of `index.css`.
+Home, top to bottom: a race banner (countdown, and a phase track to race day with the
+current phase filling and a dot for today), today's session and the next one, this week as
+a seven-day strip (tap a day for its sessions; a filled dot is a run done, a ring a run to
+come), then long runs against race distance, weekly km, the last run and the warning
+readings. Plan marks each session by type (`t-<type>` class) so long runs and hard days
+stand out in a long list.
+
+The layout is phone-first. Below 40rem the tabs move to a bottom bar (six fit while Setup is
+unfinished), and every view must fit a 320px screen, also at double text size. See §4, "A
+page as wide as its longest label". Colour roles are in the comment at the top of
+`index.css`: teal is running, coral is the race and nothing else, yellow marks "now".
 
 It installs as a phone app (PWA). `frontend/public/` holds the manifest, the icons (drawn by
 `frontend/scripts/make_icons.py` from the dark theme's colours) and `sw.js`. Pages and `/api`
@@ -535,6 +541,20 @@ goal row active while paused: with no active goal, the doctrine has nothing to c
 Separately, `DAILY_BEATS_ENABLED=false` drops the daily brief and debrief and keeps the Sunday
 review. The reference deployment found the daily pair added little once the athlete knew
 the plan.
+
+### A page as wide as its longest label
+
+In the reference deployment Home was 285px wider than a phone, and every card's right edge
+was cut off. The cause was CSS defaults, not a fixed width: grid and flex children default
+to `min-width: auto`, so a child can't shrink below its content. The race header's phase
+labels were `nowrap`, and that set the whole page's width. Two rules now:
+- A grid or flex child that holds long text which can't break gets `min-width: 0`
+  (`.race-head` uses `minmax(0, 1fr)` and `.race-head > * { min-width: 0 }`).
+- Big numbers get `overflow-wrap: normal`, never `nowrap`, so they break at the space before
+  their unit and never inside the digits. With Public Sans, `nowrap` pushed "50 bpm" past a
+  320px screen at double text size.
+Check a new view at 320px wide and with the root font at 32px. Desktop widths hide both
+failures.
 
 ---
 
