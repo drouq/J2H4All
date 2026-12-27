@@ -104,15 +104,15 @@ def _end_fields(duration_min, distance_km) -> dict:
 #           start they are fresh and can shrug at a beep; at the end they are tired and hot,
 #           and the watch is teaching them that recovering is a failure state.
 #
-# So both ends get a TARGET-FREE step, always CARVED OUT of the step it belongs to,
-# never added on top (the coach's call, 2026-08-03, asked with full doctrine + live
-# prod state). Their prescription is a total-duration one — "55 min Z2" means 55 minutes
-# of running, and the first five were never actually Z2 anyway — so carving changes the
-# alerting, not the training. Adding on top would make every session run ~5 min long by
-# design: a 3h00 long run filing as 3h05, invisible extra volume that never trips the
-# >20% AND >15 min off-plan question, in a rebuild block where the ~10%/week ceiling
-# only means anything if the numbers are honest. One number at both ends, deliberately:
-# nothing for them to remember.
+# So both ends are TARGET-FREE, without ever adding time: the prescription is a
+# total-duration one ("55 min Z2" means 55 minutes of running), so free minutes added on
+# top would be invisible extra volume.
+#
+#   A PRESCRIBED warmup or cooldown is sent whole, as ONE step with its target removed.
+#   Splitting it into a free head plus a targeted rest reads on the watch as two warmups
+#   and two cooldowns in a row.
+#   A run that opens straight on its main step (a plain easy run) has EASE_MIN carved
+#   out of that step as its one and only warmup.
 #
 # NB the ease-out fires ONLY on a cooldown the coach actually prescribed. Plain easy and
 # long runs get NO trailing free step — asked and declined explicitly: there is no alert
@@ -152,45 +152,22 @@ def _carve(step: dict, head_kind: str) -> tuple[dict, dict] | None:
     return None
 
 
-def _with_lead_in(source: list[dict]) -> list[dict]:
-    """Open the workout with a target-free step, taken out of the first one.
-
-    A coach-prescribed warmup keeps its place — the lead-in is carved from INSIDE it
-    (a '15 min easy + 5x4 min' becomes 5 min free + 10 min easy + the work), because
-    the opening minutes of a warmup shouldn't be zone-gated either."""
-    if not source:
-        return source
-    first = source[0]
-    if first.get("kind") == "repeat" or not _has_target(first):
-        # A repeat block has nothing to carve from, and an untargeted opener is
-        # already the coach's own free warmup. Prefix the first, leave the second.
-        if first.get("kind") == "repeat":
-            return [{"kind": "warmup", "duration_min": EASE_MIN}, *source]
-        return source
-    split = _carve(first, "warmup")
-    if split is None:
-        # Lap-button step: open-ended, so there is no total to preserve.
-        return [{"kind": "warmup", "duration_min": EASE_MIN}, *source]
-    return [*split, *source[1:]]
+def _untargeted(step: dict) -> dict:
+    return {**step, "target_zone": None, "target_pace": None}
 
 
-def _with_ease_out(source: list[dict]) -> list[dict]:
-    """Make the first minutes of any PRESCRIBED cooldown target-free, carved out of it
-    (a 15 min Z1 cooldown becomes 5 free + 10 Z1 — same 15 minutes).
-
-    Only touches `kind == 'cooldown'` steps, so plain runs are untouched by design.
-    Index 0 is skipped because `_with_lead_in` owns the opening step — which is also
-    why this must run BEFORE it: a session opening on a cooldown would otherwise be
-    shifted to index 1 by the lead-in and then carved a second time."""
-    out: list[dict] = []
-    for i, st in enumerate(source):
-        split = (
-            _carve(st, "cooldown")
-            if i > 0 and st.get("kind") == "cooldown" and _has_target(st)
-            else None
-        )
-        out.extend(split if split else (st,))
-    return out
+def _with_free_ends(source: list[dict]) -> list[dict]:
+    """Strip the target from every prescribed warmup/cooldown, keeping each a single
+    step, and make sure the workout opens target-free (see the note above)."""
+    steps = [_untargeted(st) if st.get("kind") in ("warmup", "cooldown") else st for st in source]
+    if not steps:
+        return steps
+    first = steps[0]
+    if first.get("kind") != "repeat" and not _has_target(first):
+        return steps  # a prescribed warmup, or an opener the coach left free
+    # A repeat block or a lap-button step has nothing to carve from: prefix it instead.
+    split = None if first.get("kind") == "repeat" else _carve(first, "warmup")
+    return [*(split or ({"kind": "warmup", "duration_min": EASE_MIN}, first)), *steps[1:]]
 
 
 def _exe_step(order: int, kind: str, step: dict, child_id: int | None = None) -> dict:
@@ -207,10 +184,10 @@ def build_workout(session: dict) -> dict:
 
     With coach-prescribed structure: one Garmin step per structure step, repeat blocks
     as RepeatGroupDTO (one level, matching plan/structure.py). Without: a single main
-    step from the session-level end/target fields. Either way the result opens with a
-    target-free lead-in, and a prescribed cooldown opens target-free too (see
-    `_with_lead_in` / `_with_ease_out`) — the store's `structure` is NOT modified, so the
-    plan, the calendar description and the completion check are untouched."""
+    step from the session-level end/target fields. Either way the result opens
+    target-free, and a prescribed warmup or cooldown is one untargeted step (see
+    `_with_free_ends`) — the store's `structure` is NOT modified, so the plan, the
+    calendar description and the completion check are untouched."""
     source = session.get("structure") or [{
         "kind": "work",
         "duration_min": session.get("duration_min"),
@@ -220,7 +197,7 @@ def build_workout(session: dict) -> dict:
     }]
     steps: list[dict] = []
     order = 1
-    for st in _with_lead_in(_with_ease_out(source)):
+    for st in _with_free_ends(source):
         if st.get("kind") == "repeat" and st.get("steps"):
             group_order = order
             order += 1

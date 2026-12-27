@@ -67,11 +67,13 @@ threshold work, HR takes minutes to fall through a cooldown ceiling, so the watc
 alerts the athlete *for recovering correctly*. A gentler target fixes neither end,
 because HR starts below Z1 too.
 
-`_with_lead_in` (every workout) and `_with_ease_out` (any *prescribed* cooldown)
-each carve `EASE_MIN` = 5 minutes **out of** the step it belongs to, never added on
-top — otherwise every session runs long by design, and that invisible extra volume
-never trips the off-plan check. Order matters: ease-out runs before lead-in, or a
-session opening on a cooldown gets carved twice.
+`_with_free_ends` sends every *prescribed* warmup and cooldown as **one step**, full
+length, with its target removed. (Splitting each into a free head plus a targeted rest
+showed on the watch as two warmups and two cooldowns in a row.) A run that opens
+straight on its main step instead has `EASE_MIN` = 5 minutes carved **out of** that
+step as its only warmup. Time is never added on top — otherwise every session runs long
+by design, and that invisible extra volume never trips the off-plan check. The trade-off:
+the watch won't alert an athlete who goes too hard in a warmup or cooldown.
 
 **Plain easy and long runs get no trailing free step.** Nothing alerts at the end of
 an easy run, so it would be a step the athlete looks at on every run forever to

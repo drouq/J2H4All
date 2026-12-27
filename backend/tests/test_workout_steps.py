@@ -14,6 +14,9 @@ long by design — a 3h00 long run filing as 3h05, invisible extra volume that n
 trips the >20% AND >15 min off-plan question. The total-preserved assertions below are
 that decision; they should fail loudly if anyone reverses it.
 
+A PRESCRIBED warmup or cooldown is one untargeted step, not a free head plus a targeted
+rest, which shows as two of each on the watch.
+
 The ease-out fires ONLY on a prescribed cooldown — a trailing free step on plain easy
 and long runs was asked for and explicitly declined; see the test that guards it.
 
@@ -160,33 +163,28 @@ def _intervals(warmup_zone="Z2", cooldown_zone="Z1", cooldown_min=15):
     }
 
 
-def test_lead_in_is_carved_from_inside_a_prescribed_warmup():
-    """The coach's point: a warmup keeps its place, the free minutes come out of it —
-    the opening of a warmup shouldn't be zone-gated either. 15 min becomes 5 + 10."""
+def test_a_prescribed_warmup_and_cooldown_are_one_free_step_each():
+    """Splitting them into a free head + a targeted rest showed on the watch as two
+    warmups and two cooldowns in a row."""
     steps = _steps(workouts.build_workout(_intervals()))
-    assert _is_untargeted(steps[0])
-    assert _minutes(steps[0]) == workouts.EASE_MIN
-    assert _minutes(steps[1]) == 10                      # the rest of the warmup
-    assert steps[1]["zoneNumber"] == 2                   # still targeted
-    assert steps[2]["type"] == "RepeatGroupDTO"          # work block untouched
+    assert [_kind(s) for s in steps] == ["warmup", "repeat", "cooldown"]
+    for s in (steps[0], steps[-1]):
+        assert _is_untargeted(s)                         # HR lags: never zone-gate the ends
+        assert _minutes(s) == 15                         # full prescribed length
 
 
-def test_a_prescribed_cooldown_opens_target_free():
-    """The mirrored bug: off 5x4min at threshold their HR is 165-175 and takes minutes to
-    fall through the Z1 ceiling, so the cooldown alerted them for recovering correctly.
-    15 min Z1 becomes 5 free + 10 Z1 — same 15 minutes, same session total."""
-    steps = _steps(workouts.build_workout(_intervals()))
-    cooldowns = [s for s in steps if _kind(s) == "cooldown"]
-    assert len(cooldowns) == 2
-    assert _is_untargeted(cooldowns[0])
-    assert _minutes(cooldowns[0]) == workouts.EASE_MIN
-    assert _minutes(cooldowns[1]) == 10 and cooldowns[1]["zoneNumber"] == 1
-    assert _minutes(cooldowns[0]) + _minutes(cooldowns[1]) == 15
+def test_a_warmup_before_a_plain_block_is_not_followed_by_a_second_one():
+    steps = _steps(workouts.build_workout({
+        "title": "Strides", "duration_min": 40,
+        "structure": [{"kind": "warmup", "duration_min": 15, "target_zone": "Z2"},
+                      {"kind": "work", "duration_min": 25, "target_zone": "Z2"}],
+    }))
+    assert [_kind(s) for s in steps] == ["warmup", "interval"]
+    assert _minutes(steps[0]) == 15
+    assert _minutes(steps[1]) == 25 and steps[1]["zoneNumber"] == 2
 
 
-def test_both_ends_are_free_and_the_session_total_is_unchanged():
-    """Neither carve may add time: warmup 15 + work 30 + cooldown 15 = 60, before and
-    after, with only the alerting boundaries moved."""
+def test_the_session_total_is_unchanged():
     steps = _steps(workouts.build_workout(_intervals()))
     total = 0.0
     for s in steps:
@@ -196,32 +194,10 @@ def test_both_ends_are_free_and_the_session_total_is_unchanged():
         else:
             total += _minutes(s)
     assert total == 60                                   # 15 + 5*(4+2) + 15
-    assert _is_untargeted(steps[0]) and _is_untargeted(steps[-2])
-    assert not _is_untargeted(steps[-1])                 # ends on the Z1 block
-
-
-def test_an_untargeted_prescribed_cooldown_is_not_split():
-    steps = _steps(workouts.build_workout(_intervals(cooldown_zone=None)))
-    cooldowns = [s for s in steps if _kind(s) == "cooldown"]
-    assert len(cooldowns) == 1
-    assert _minutes(cooldowns[0]) == 15
-
-
-def test_a_short_cooldown_degrades_instead_of_collapsing():
-    steps = _steps(workouts.build_workout(_intervals(cooldown_min=6)))
-    cooldowns = [s for s in steps if _kind(s) == "cooldown"]
-    assert _minutes(cooldowns[0]) == 3 and _minutes(cooldowns[1]) == 3
-
-
-def test_an_untargeted_prescribed_warmup_is_not_split():
-    plan = _intervals(warmup_zone=None)
-    steps = _steps(workouts.build_workout(plan))
-    assert _minutes(steps[0]) == 15
-    assert steps[1]["type"] == "RepeatGroupDTO"
 
 
 def test_step_order_stays_sequential_through_the_repeat_block():
-    """Both carves shift stepOrder; Garmin rejects a broken sequence."""
+    """Garmin rejects a broken stepOrder sequence."""
     steps = _steps(workouts.build_workout(_intervals()))
     orders = []
     for s in steps:
@@ -244,19 +220,17 @@ def test_structure_leading_with_a_repeat_is_prefixed_not_carved():
     assert steps[1]["type"] == "RepeatGroupDTO"
 
 
-def test_a_session_opening_on_a_cooldown_is_split_only_once():
-    """Degenerate, but the two passes must not both carve the same step: the lead-in
-    owns index 0, so the ease-out skips it."""
+def test_a_session_that_is_only_a_cooldown_stays_one_step():
     steps = _steps(workouts.build_workout({
         "title": "Odd", "duration_min": 20,
         "structure": [{"kind": "cooldown", "duration_min": 20, "target_zone": "Z1"}],
     }))
-    assert len(steps) == 2
-    assert _minutes(steps[0]) + _minutes(steps[1]) == 20
+    assert len(steps) == 1 and _is_untargeted(steps[0])
+    assert _minutes(steps[0]) == 20
 
 
 def test_the_stored_structure_is_never_mutated():
-    """Both carves are a watch-rendering detail: the plan, the calendar description and
+    """The free ends are a watch-rendering detail: the plan, the calendar description and
     the completion check all read the store's structure and must not see them."""
     plan = _intervals()
     original = [dict(s) for s in plan["structure"]]

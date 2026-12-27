@@ -455,8 +455,9 @@ seconds in — nobody is in Z2 ten seconds into a run. At the end, coming off th
 HR takes minutes to fall through a cooldown ceiling, so the watch alerts the athlete *for
 recovering correctly*. A gentler target fixes neither end, because HR starts below Z1 too.
 
-The fix carves a free block **out of** the step it belongs to, never added on top —
-otherwise every session runs long by design, and invisible extra volume never trips the
+The fix sends a prescribed warmup or cooldown as one untargeted step, and carves a plain
+run's opening minutes **out of** its main step. Nothing is ever added on top — otherwise
+every session runs long by design, and invisible extra volume never trips the
 off-plan check. This lives in the payload builder rather than in a prompt, deliberately: a
 rule that must hold on every single session shouldn't depend on a model remembering it.
 
