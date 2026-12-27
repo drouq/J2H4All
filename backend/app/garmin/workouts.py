@@ -24,6 +24,11 @@ from .client import GarminClient
 
 logger = logging.getLogger(__name__)
 
+# Names every workout we push, and is how cleanup recognises them: only workouts carrying
+# it are ever deleted. One constant for both, because when they were spelled separately
+# they drifted apart and the ghost sweep silently matched nothing.
+TITLE_PREFIX = "J2H4All: "
+
 # Session types that make sense as watch workouts. rest/race never push;
 # strength is a different workout schema (out of v1 scope per the plan).
 PUSH_TYPES = {"long_run", "easy", "recovery", "intervals", "tempo"}
@@ -235,7 +240,7 @@ def build_workout(session: dict) -> dict:
             order += 1
 
     return {
-        "workoutName": f"J2H4All: {session['title']}"[:80],
+        "workoutName": f"{TITLE_PREFIX}{session['title']}"[:80],
         "description": (session.get("purpose") or "")[:1024],
         "sportType": _SPORT,
         "workoutSegments": [{"segmentOrder": 1, "sportType": _SPORT, "workoutSteps": steps}],
@@ -265,10 +270,14 @@ def _status_code(exc: Exception) -> int | None:
     return None
 
 
-TITLE_PREFIX = "J2H: "  # only ever touch workouts we created
 # How far past the current plan the ghost sweep looks. A rolling plan is ~30 days, so
 # this comfortably covers leftovers from a previous, longer one.
 SWEEP_HORIZON_DAYS = 45
+# How long a past session's workout stays in Garmin's saved-workout library. Nothing
+# used to delete them, so they piled up until the watch complained of too many. Four
+# weeks leaves room for a session run (or synced) late.
+PRUNE_AFTER_DAYS = 28
+_LIST_PAGE = 100
 
 
 def _live_scheduled(gc: GarminClient, start: date, end: date) -> dict[str, dict]:
@@ -327,6 +336,48 @@ def _delete_remote(gc: GarminClient, s: Session) -> None:
         setattr(s, attr, None)
 
 
+def _library_ids(gc: GarminClient) -> set[str]:
+    """Ids of every workout this app created in Garmin's saved-workout library."""
+    ids: set[str] = set()
+    for page in range(20):  # bounded: 2000 workouts
+        rows = gc.api(endpoints.WORKOUT_LIST, start=page * _LIST_PAGE, limit=_LIST_PAGE) or []
+        ids |= {str(w["workoutId"]) for w in rows
+                if str(w.get("workoutName") or "").startswith(TITLE_PREFIX)}
+        if len(rows) < _LIST_PAGE:
+            break
+    return ids
+
+
+def _prune_past(db: DbSession, gc: GarminClient, today: date) -> tuple[int, int]:
+    """Delete library workouts whose session is more than PRUNE_AFTER_DAYS past.
+    Returns (pruned, errors).
+
+    Driven by the library listing, so the rows KEEP their `garmin_workout_id`: a run
+    that syncs very late still links to its session by that id (`link_results`), and a
+    workout already gone is simply not listed again. A listed workout no row accounts
+    for is left alone, because its age can't be established."""
+    cutoff = today - timedelta(days=PRUNE_AFTER_DAYS)
+    newest: dict[str, date] = {}
+    for wid, day in db.execute(
+        select(Session.garmin_workout_id, Session.date).where(Session.garmin_workout_id.isnot(None))
+    ):
+        newest[wid] = max(day, newest.get(wid, day))
+    if not any(day < cutoff for day in newest.values()):
+        return 0, 0
+    pruned = errors = 0
+    for wid in sorted(_library_ids(gc)):
+        if wid not in newest or newest[wid] >= cutoff:
+            continue
+        try:
+            gc.api_write("DELETE", endpoints.WORKOUT_ITEM.format(workout_id=wid))
+            pruned += 1
+        except Exception as exc:  # noqa: BLE001 — one failure must not block the rest
+            if _status_code(exc) not in (404, 410):
+                errors += 1
+                logger.exception("Could not prune past workout %s (%s)", wid, newest[wid])
+    return pruned, errors
+
+
 def _session_dict(s: Session) -> dict:
     return {
         "title": s.title, "type": s.type, "purpose": s.purpose,
@@ -351,8 +402,8 @@ def reconcile(db: DbSession) -> dict:
     created = updated = deleted = 0
 
     # Orphans: superseded sessions (any date) still holding a pushed workout.
-    # Past PLANNED sessions keep theirs — Garmin links the recorded activity to
-    # the scheduled workout on its own; deleting would erase that linkage.
+    # Recent past PLANNED sessions keep theirs — Garmin links the recorded activity
+    # to the scheduled workout on its own. Old ones go in `_prune_past`, below.
     orphans = db.scalars(
         select(Session).where(
             Session.garmin_workout_id.isnot(None), Session.status != "planned"
@@ -472,6 +523,16 @@ def reconcile(db: DbSession) -> dict:
     from ..context.store import stamp_meta
     stamp_meta(db, "last_push_garmin_at")  # surfaced on the web Calendar panel
     result = {"created": created, "updated": updated, "deleted": deleted}
+    # Housekeeping, strictly after the push is committed: it must never cost the athlete the plan.
+    try:
+        pruned, prune_errors = _prune_past(db, gc, today)
+        if pruned:
+            result["pruned"] = pruned
+        if prune_errors:
+            result["prune_errors"] = prune_errors
+    except Exception:  # noqa: BLE001 — retried on the next reconcile
+        logger.exception("Could not prune past workouts; continuing")
+        result["prune_errors"] = 1
     if swept:
         result["ghosts_swept"] = swept
     if live is None:

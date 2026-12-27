@@ -29,12 +29,15 @@ def push_on(monkeypatch):
 class _FakeGarmin:
     """Stands in for Garmin: serves a month grid and records every write."""
 
-    def __init__(self, items=None, **kw):
+    def __init__(self, items=None, library=None, **kw):
         self.items = items or []
+        self.library = library or []
         self.writes = []
         self._next = 9000
 
     def api(self, path, **params):
+        if path == "/workout-service/workouts":
+            return self.library[params["start"]:params["start"] + params["limit"]]
         return {"calendarItems": list(self.items)}
 
     def api_write(self, method, path, payload=None):
@@ -55,7 +58,7 @@ class _FakeGarmin:
                 if m == "DELETE" and p.startswith("/workout-service/schedule/")]
 
 
-def _item(day, workout_id, schedule_id, title="J2H: Easy Aerobic - 60 min Z2"):
+def _item(day, workout_id, schedule_id, title="J2H4All: Easy Aerobic - 60 min Z2"):
     return {"itemType": "workout", "date": day.isoformat(), "workoutId": workout_id,
             "id": schedule_id, "title": title}
 
@@ -77,7 +80,7 @@ def test_sweeps_a_ghost_no_session_row_references(db, push_on, monkeypatch):
     """The Aug 25 case: Garmin holds a scheduled J2H workout, nothing in the store
     points at it. Store-side cleanup cannot see it; the sweep must remove it."""
     tomorrow = date.today() + timedelta(days=1)
-    ghost = _item(tomorrow + timedelta(days=1), 1658593310, 1738756431, "J2H: Easy Aerobic - 80 min Z2")
+    ghost = _item(tomorrow + timedelta(days=1), 1658593310, 1738756431, "J2H4All: Easy Aerobic - 80 min Z2")
     fake = _FakeGarmin(items=[ghost])
     _install(monkeypatch, fake)
     _session(db, tomorrow)  # a desired session, unrelated to the ghost
@@ -172,3 +175,77 @@ def test_one_unsweepable_ghost_does_not_block_the_others(db, push_on, monkeypatc
     assert result["ghosts_swept"] == 1        # the healthy one still went
     assert result["orphan_errors"] == 1       # and the failure is reported, not hidden
     assert "3333" in fake.deleted_workouts()
+
+
+def test_cleanup_recognises_the_name_the_push_actually_writes():
+    """The two were spelled separately once, and every sweep silently matched nothing."""
+    built = workouts.build_workout({"title": "Easy", "type": "easy", "duration_min": 40})
+    assert built["workoutName"].startswith(workouts.TITLE_PREFIX)
+
+
+# ------------------------------------------------------- pruning the saved library
+
+def _saved(workout_id, name="J2H4All: Easy Aerobic - 60 min Z2"):
+    return {"workoutId": workout_id, "workoutName": name}
+
+
+def test_prunes_only_our_workouts_past_the_retention_window(db, push_on, monkeypatch):
+    today = date.today()
+    old = _session(db, today - timedelta(days=29), garmin_workout_id="100")
+    _session(db, today - timedelta(days=28), garmin_workout_id="101")   # still inside
+    _session(db, today + timedelta(days=1), garmin_workout_id="102")    # upcoming
+    # >1 page, so the old workout is only found if the listing paginates
+    filler = [_saved(5000 + i, "Somebody else's workout") for i in range(100)]
+    fake = _FakeGarmin(library=filler + [_saved(100), _saved(101), _saved(102), _saved(103)])
+    _install(monkeypatch, fake)
+
+    result = workouts.reconcile(db)
+    assert result["pruned"] == 1
+    assert fake.deleted_workouts() == ["100"]   # 103 has no row: age unknown, left alone
+    assert old.garmin_workout_id == "100"       # kept, so a very late sync still links
+
+
+def test_does_not_prune_an_id_a_newer_session_also_holds(db, push_on, monkeypatch):
+    today = date.today()
+    _session(db, today - timedelta(days=60), garmin_workout_id="100")
+    _session(db, today - timedelta(days=2), garmin_workout_id="100")
+    fake = _FakeGarmin(library=[_saved(100)])
+    _install(monkeypatch, fake)
+
+    assert "pruned" not in workouts.reconcile(db)
+    assert fake.deleted_workouts() == []
+
+
+def test_a_failed_prune_never_costs_the_push(db, push_on, monkeypatch):
+    class _NoLibrary(_FakeGarmin):
+        def api(self, path, **params):
+            if path == "/workout-service/workouts":
+                raise RuntimeError("workout-service unavailable")
+            return super().api(path, **params)
+
+    today = date.today()
+    _session(db, today - timedelta(days=60), garmin_workout_id="100")
+    new = _session(db, today + timedelta(days=1))
+    _install(monkeypatch, _NoLibrary())
+
+    result = workouts.reconcile(db)
+    assert result["created"] == 1 and result["prune_errors"] == 1
+    assert new.garmin_workout_id
+
+
+def test_one_failed_delete_does_not_block_the_other_prunes(db, push_on, monkeypatch):
+    class _OneBadDelete(_FakeGarmin):
+        def api_write(self, method, path, payload=None):
+            if method == "DELETE" and path.endswith("/100"):
+                raise RuntimeError("boom")
+            return super().api_write(method, path, payload)
+
+    today = date.today()
+    _session(db, today - timedelta(days=60), garmin_workout_id="100")
+    _session(db, today - timedelta(days=61), garmin_workout_id="101")
+    fake = _OneBadDelete(library=[_saved(100), _saved(101)])
+    _install(monkeypatch, fake)
+
+    result = workouts.reconcile(db)
+    assert result["pruned"] == 1 and result["prune_errors"] == 1
+    assert fake.deleted_workouts() == ["101"]

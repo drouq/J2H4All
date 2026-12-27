@@ -32,6 +32,7 @@ WEIGHT_RANGE = "/weight-service/weight/range/{start}/{end}"  # ?includeAll=true
 
 # Workout push — WRITE endpoints (docs/garmin-workout-push.md; probed live 2026-07-10)
 WORKOUT_CREATE = "/workout-service/workout"  # POST payload -> {workoutId}
+WORKOUT_LIST = "/workout-service/workouts"  # GET ?start=&limit= -> [{workoutId, workoutName, ...}]
 WORKOUT_ITEM = "/workout-service/workout/{workout_id}"  # GET / PUT (payload must echo workoutId) / DELETE
 WORKOUT_SCHEDULE = "/workout-service/schedule/{workout_id}"  # POST {"date": ISO} -> {workoutScheduleId}
 WORKOUT_UNSCHEDULE = "/workout-service/schedule/{schedule_id}"  # DELETE

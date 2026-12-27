@@ -25,6 +25,7 @@ use.
 | Call | Purpose |
 |---|---|
 | `POST /workout-service/workout` | create structured workout → `workoutId` |
+| `GET /workout-service/workouts?start=&limit=` | list the saved library (can repeat an item across pages — dedupe by id) |
 | `PUT /workout-service/workout/{id}` | update in place |
 | `DELETE /workout-service/workout/{id}` | remove |
 | `POST /workout-service/schedule/{workoutId}` `{date}` | pin to a date → `scheduleId` |
@@ -91,9 +92,13 @@ it.
 - Future planned run sessions → create-or-update workout + schedule, with stable ids
   carried over on supersede (never duplicate).
 - Orphans (superseded, or flipped to rest) → unschedule and delete.
-- Past sweep: superseded past → delete; **completed past → leave alone.** Garmin
-  auto-links a scheduled workout to the recorded activity, and deleting would erase
-  that linkage.
+- Past sweep: superseded past → delete; **recent past → leave alone**, so a run
+  done or synced late can still be matched to its workout.
+- Library prune: a workout whose session is more than `PRUNE_AFTER_DAYS` (28) past is
+  deleted, otherwise the saved library grows until the watch complains of too many. Runs
+  after the push is committed, so it can never cost the athlete the plan. The session row
+  keeps its `garmin_workout_id`, and the recorded activity keeps its own copy of the
+  workout steps (verified live). Workouts the athlete made are never touched.
 
 Triggered from the same two places as the calendar reconcile: proposal `approve()`
 (bundled and failure-isolated, so approval still lands if Garmin is down, with a
