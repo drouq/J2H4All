@@ -1,4 +1,6 @@
-fastapi==0.115.12
+fastapi==0.168.4
+# Pinned here too: CVE-2026-48710 (exploited in the wild) was in the version fastapi pulled in.
+starlette==1.11.2
 uvicorn[standard]==0.34.2
 sqlalchemy==2.0.41
 alembic==1.16.1
@@ -16,6 +18,10 @@ garth==0.6.3
 curl_cffi==0.15.0
 # Imported directly by garmin/impersonate.py (OAuth1 signing) — declared explicitly
 # rather than relying on garth's transitive requests-oauthlib -> oauthlib.
-oauthlib==3.3.1
+oauthlib==4.0.1
 anthropic==0.116.0
-python-multipart==0.0.20
+python-multipart==0.0.31
+# Not imported here: floors that keep known flaws out (2026-12-30).
+urllib3>=2.8.0
+certifi>=2026.10.18
+mako>=1.4.2
