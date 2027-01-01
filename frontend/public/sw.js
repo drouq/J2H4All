@@ -2,11 +2,12 @@
 // Screen"), and lets it open with the data last seen when the server can't be
 // reached (private network off, no signal).
 // - Pages and /api/ reads: network first; the last good copy only when offline.
-// - /assets/ (Vite's hashed bundles) and /icons/: cache first; their names change
-//   with each build, so a cached copy is never stale.
+// - /assets/ (Vite's hashed bundles) and /icons/: cache first. Asset names change with
+//   each build; icon names don't, so new icons need a new CACHE number.
 // - /auth/ (Google sign-in, calendar connect) is never touched; signing out clears
 //   the cache so the data doesn't outlive the session.
 // Writes (POST: approve, sync, push) always go straight to the network.
+// Icon names never change, so raise this number when you change the icons.
 const CACHE = "j2h4all-v1";
 
 self.addEventListener("install", () => self.skipWaiting());
